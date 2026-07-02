@@ -1,8 +1,6 @@
 import type { SegmentGenerationTask } from "@voxweaver/shared";
-import { useEffect } from "react";
 import { TrackedDownloadLink } from "./TrackedDownloadLink";
 import { useI18n } from "../i18n";
-import { usePendingAudioStore } from "../stores/pending-audio";
 import { audioDownloadUrl, downloadUrl } from "../utils/api";
 
 type TaskWithDownload = SegmentGenerationTask & { audio_download_path?: string };
@@ -59,8 +57,6 @@ function SegmentRow({
   onRegenerate?: (segmentId: string) => void;
   t: (key: string) => string;
 }) {
-  const register = usePendingAudioStore((s) => s.register);
-
   const audioSrc =
     projectId && task.audio_download_path && task.status === "success"
       ? downloadUrl(projectId, task.audio_download_path)
@@ -69,14 +65,7 @@ function SegmentRow({
     projectId && task.audio_download_path && task.status === "success"
       ? audioDownloadUrl(projectId, task.tts_text, task.audio_download_path)
       : null;
-  const audioKey =
-    projectId && task.audio_download_path ? `${projectId}:${task.audio_download_path}` : null;
-
-  useEffect(() => {
-    if (audioKey && task.status === "success") {
-      register(audioKey, task.tts_text);
-    }
-  }, [audioKey, task.status, task.tts_text, register]);
+  const audioKey = projectId && task.status === "success" ? `${projectId}:${task.segment_id}` : null;
 
   return (
     <tr>

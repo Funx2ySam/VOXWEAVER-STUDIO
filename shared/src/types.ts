@@ -37,7 +37,7 @@ export type FishTTSRequest = FishTTSParams & {
 };
 
 export type VoiceBinding =
-  | { type: "default"; label: "Default Fish Voice" }
+  | { type: "default"; label?: string }
   | { type: "reference_id"; reference_id: string; label?: string }
   | {
       type: "instant_clone";

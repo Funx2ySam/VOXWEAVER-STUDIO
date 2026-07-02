@@ -70,7 +70,9 @@ export function HomePage() {
       );
       setDownloadId(result.download_id);
       setAudioUrl(downloadUrl(result.download_id));
-      usePendingAudioStore.getState().register(result.download_id, ttsText);
+      usePendingAudioStore
+        .getState()
+        .register(result.download_id, ttsText, "home", { replaceScope: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -108,7 +110,7 @@ export function HomePage() {
             }}
           />
         </div>
-        <div className="grid-2">
+        <div className="grid-3">
           <div className="field">
             <label>{t("home.aiMode")}</label>
             <select value={aiMode} onChange={(e) => setAiMode(e.target.value as AiOptimizeMode)}>
@@ -120,6 +122,13 @@ export function HomePage() {
               <option value="custom">{t("home.aiModeCustom")}</option>
             </select>
           </div>
+          <VoiceBindingPanel
+            compact
+            apiMode="direct"
+            binding={voice.binding}
+            onChange={voice.setBinding}
+            onMsgpackInput={voice.setMsgpackInput}
+          />
           <div className="field">
             <label>{t("home.deepseekModel")}</label>
             <select value={deepseekModel} onChange={(e) => setDeepseekModel(e.target.value)}>
@@ -138,16 +147,28 @@ export function HomePage() {
           <button type="button" className="btn" onClick={runOptimize} disabled={!text || !!loading}>
             {t("home.aiOptimize")}
           </button>
-          <button type="button" className="btn secondary" onClick={runTTS} disabled={!ttsText || !!loading}>
+          <button type="button" className="btn" onClick={runTTS} disabled={!ttsText || !!loading}>
             {t("home.previewGenerate")}
           </button>
         </div>
+        {(loading || error) && (
+          <div className="action-feedback" role="status" aria-live="polite">
+            {loading && <p className="status">{loading}</p>}
+            {error && <p className="status error">{error}</p>}
+          </div>
+        )}
       </div>
 
       <div className="card">
         <h3>{t("home.optimizedTtsText")}</h3>
         <EmotionToolbar onInsert={insertTag} />
-        <textarea value={optimizedText} onChange={(e) => setOptimizedText(e.target.value)} />
+        <div className="field">
+          <textarea
+            className="textarea-lg"
+            value={optimizedText}
+            onChange={(e) => setOptimizedText(e.target.value)}
+          />
+        </div>
         <div className="actions">
           <button
             type="button"
@@ -165,12 +186,6 @@ export function HomePage() {
         </div>
       </div>
 
-      <VoiceBindingPanel
-        apiMode="direct"
-        binding={voice.binding}
-        onChange={voice.setBinding}
-        onMsgpackInput={voice.setMsgpackInput}
-      />
       <FishParamsPanel params={fishParams} onChange={setFishParams} />
 
       {audioUrl && (
@@ -193,15 +208,17 @@ export function HomePage() {
       )}
 
       {project && (
-        <div className="card">
-          <h3>{t("home.aiProject")}</h3>
-          <p>{project.summary}</p>
-          <pre className="mono">{JSON.stringify(project, null, 2)}</pre>
-        </div>
+        <details className="card collapsible-panel">
+          <summary className="collapsible-summary">
+            <span className="collapsible-title">{t("home.aiProject")}</span>
+            <span className="collapsible-hint">{t("common.expand")}</span>
+          </summary>
+          <div className="collapsible-body">
+            <p>{project.summary}</p>
+            <pre className="mono">{JSON.stringify(project, null, 2)}</pre>
+          </div>
+        </details>
       )}
-
-      {loading && <p className="status">{loading}</p>}
-      {error && <p className="status error">{error}</p>}
 
       <details className="card collapsible-panel">
         <summary className="collapsible-summary">

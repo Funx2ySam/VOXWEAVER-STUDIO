@@ -98,7 +98,9 @@ export function RoleVoiceAudition({
         { type: "default", label: t("common.defaultFishVoice") },
         fishParams
       );
-      usePendingAudioStore.getState().register(result.download_id, sampleText);
+      const store = usePendingAudioStore.getState();
+      if (lastDownloadId) store.unregister(lastDownloadId);
+      store.register(result.download_id, sampleText, "studio", { reset: true });
       onPreview(result.download_id);
       onBindingChange({ type: "default", label: t("common.defaultFishVoice") });
       if (phase !== "manual") onPhaseChange("audition");

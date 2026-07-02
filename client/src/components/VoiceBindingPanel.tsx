@@ -72,7 +72,7 @@ export function VoiceBindingPanel({
     <div className={wrapperClass}>
       {!compact && <h3>{t("voiceBinding.title")}</h3>}
       <div className="field">
-        <label>{t("common.type")}</label>
+        <label>{compact ? t("voiceBinding.title") : t("common.type")}</label>
         <select
           value={binding.type}
           onChange={(e) => {

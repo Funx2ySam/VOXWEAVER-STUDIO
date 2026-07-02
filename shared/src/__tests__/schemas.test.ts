@@ -32,6 +32,14 @@ describe("voiceBindingSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("accepts localized default binding label", () => {
+    const result = voiceBindingSchema.safeParse({
+      type: "default",
+      label: "默认 Fish 音色",
+    });
+    expect(result.success).toBe(true);
+  });
+
   it("accepts reference_id binding", () => {
     const result = voiceBindingSchema.safeParse({
       type: "reference_id",

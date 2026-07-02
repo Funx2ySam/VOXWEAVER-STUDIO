@@ -41,7 +41,7 @@ export const fishTTSRequestSchema = fishTTSParamsSchema.extend({
 });
 
 export const voiceBindingSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("default"), label: z.literal("Default Fish Voice") }),
+  z.object({ type: z.literal("default"), label: z.string().optional() }),
   z.object({
     type: z.literal("reference_id"),
     reference_id: z.string().min(1),

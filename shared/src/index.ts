@@ -1,5 +1,6 @@
 export * from "./types.js";
 export * from "./schemas.js";
+export * from "./ai-prompts.js";
 export * from "./project-builder.js";
 export * from "./ai-normalize.js";
 export * from "./role-style.js";

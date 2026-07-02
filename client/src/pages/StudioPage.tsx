@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { AiOptimizedProject, FishTTSRequest, ProjectCoverageReport, VoiceBinding } from "@voxweaver/shared";
 import { buildProjectCoverageReport, defaultFishParams } from "@voxweaver/shared";
 import { FishParamsPanel } from "../components/FishParamsPanel";
@@ -163,16 +163,8 @@ export function StudioPage() {
     }
   };
 
-  const mergedAudioKey =
-    studioProjectId && exportsReady ? `${studioProjectId}:merged.mp3` : null;
   const mergedLabel =
     project?.segments.map((s) => s.tts_text).join("") ?? t("studio.mergedAudioName");
-
-  useEffect(() => {
-    if (mergedAudioKey) {
-      usePendingAudioStore.getState().register(mergedAudioKey, mergedLabel);
-    }
-  }, [mergedAudioKey, mergedLabel]);
 
   const generate = async (mode: "preview" | "final", segmentIds?: string[]) => {
     if (!project) return;
@@ -194,9 +186,20 @@ export function StudioPage() {
         }),
       });
 
-      setStudioProjectId((prev) => prev ?? result.projectId);
+      const projectId = result.projectId;
+      setStudioProjectId((prev) => prev ?? projectId);
       queues.upsertTasks(mode, result.tasks);
-      if (mode === "final") setExportsReady(!!result.exports);
+
+      const pending = usePendingAudioStore.getState();
+      for (const task of result.tasks) {
+        if (task.status === "success") {
+          pending.register(`${projectId}:${task.segment_id}`, task.tts_text, "studio", { reset: true });
+        }
+      }
+      if (mode === "final" && result.exports) {
+        pending.register(`${projectId}:merged.mp3`, mergedLabel, "studio", { reset: true });
+        setExportsReady(true);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

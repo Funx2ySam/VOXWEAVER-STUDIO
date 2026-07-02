@@ -1,24 +1,28 @@
 import { useEffect } from "react";
-import { useBlocker } from "react-router-dom";
+import { useBlocker, useLocation } from "react-router-dom";
 import { useI18n } from "../i18n";
 import { usePendingAudioStore } from "../stores/pending-audio";
+import { pendingScopeFromPath } from "../utils/pending-audio-scope";
 
 export function PendingAudioGuard() {
   const { t } = useI18n();
-  const hasUndownloaded = usePendingAudioStore((s) => s.hasUndownloaded);
-  const shouldBlock = usePendingAudioStore((s) => s.items.some((item) => !item.downloaded));
+  const location = useLocation();
+  const scope = pendingScopeFromPath(location.pathname);
+  const shouldBlock = usePendingAudioStore(
+    (s) => scope !== null && s.items.some((item) => !item.downloaded && item.scope === scope)
+  );
 
   const blocker = useBlocker(shouldBlock);
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!hasUndownloaded()) return;
+      if (!scope || !usePendingAudioStore.getState().hasUndownloaded(scope)) return;
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [hasUndownloaded]);
+  }, [scope]);
 
   useEffect(() => {
     if (blocker.state !== "blocked") return;

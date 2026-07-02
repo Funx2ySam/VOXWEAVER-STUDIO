@@ -4,7 +4,6 @@ import { defaultFishParams } from "@voxweaver/shared";
 import { FishParamsPanel } from "../components/FishParamsPanel";
 import { VoiceBindingPanel } from "../components/VoiceBindingPanel";
 import { useVoiceBindingState } from "../hooks/useVoiceBindingState";
-import { TrackedDownloadLink } from "../components/TrackedDownloadLink";
 import { useI18n } from "../i18n";
 import { usePendingAudioStore } from "../stores/pending-audio";
 import { apiFetch, downloadUrl } from "../utils/api";
@@ -101,8 +100,16 @@ export function BatchPage() {
           output_format: "mp3",
         }),
       });
-      setZipId(result.download_id);
-      usePendingAudioStore.getState().register(result.download_id, t("batch.downloadZip"));
+      const downloadId = result.download_id;
+      setZipId(downloadId);
+      const pending = usePendingAudioStore.getState();
+      pending.register(downloadId, t("batch.downloadZip"), "batch", { replaceScope: true });
+
+      const link = document.createElement("a");
+      link.href = downloadUrl(downloadId, "batch-output.zip");
+      link.download = "batch-output.zip";
+      link.click();
+      pending.markDownloaded(downloadId);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -114,7 +121,10 @@ export function BatchPage() {
 
   return (
     <div>
-      <h2>{t("batch.title")}</h2>
+      <div className="page-heading">
+        <h2>{t("batch.title")}</h2>
+        <span className="status muted small">{t("batch.aiOptimizeHint")}</span>
+      </div>
       <div className="card">
         <div className="field">
           <label>{t("batch.uploadMultiple")}</label>
@@ -130,18 +140,7 @@ export function BatchPage() {
           <button type="button" className="btn" onClick={generateBatch} disabled={!jobs.length || !!loading}>
             {t("batch.generateZip")}
           </button>
-          {zipId && (
-            <>
-              <p className="status muted small">{t("pendingAudio.ephemeralHint")}</p>
-              <TrackedDownloadLink
-                audioKey={zipId}
-                className="btn secondary"
-                href={downloadUrl(zipId, "batch-output.zip")}
-              >
-                {t("batch.downloadZip")}
-              </TrackedDownloadLink>
-            </>
-          )}
+          {zipId && <p className="status success small">{t("batch.zipAutoDownloaded")}</p>}
         </div>
       </div>
 
@@ -171,7 +170,14 @@ export function BatchPage() {
               onChange={(b) => setPerFileBindings((prev) => ({ ...prev, [job.file_id]: b }))}
             />
           )}
-          <textarea value={getOptimizedText(job)} onChange={(e) => updateJobText(job.file_id, e.target.value)} />
+          <div className="field">
+            <label>{t("batch.previewText")}</label>
+            <textarea
+              className="textarea-md"
+              value={getOptimizedText(job)}
+              onChange={(e) => updateJobText(job.file_id, e.target.value)}
+            />
+          </div>
           <div className="actions">
             <button
               type="button"

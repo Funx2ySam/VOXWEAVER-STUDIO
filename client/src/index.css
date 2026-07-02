@@ -77,6 +77,18 @@ button {
   padding: 1.5rem 2rem 3rem;
 }
 
+.page-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.page-heading h2 {
+  margin: 0;
+}
+
 .main-header {
   display: flex;
   justify-content: flex-end;
@@ -145,6 +157,13 @@ button {
   gap: 1rem;
 }
 
+.grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -169,6 +188,42 @@ button {
 .field textarea {
   min-height: 120px;
   resize: vertical;
+}
+
+.field textarea.textarea-lg {
+  min-height: 70px;
+  width: 100%;
+  line-height: 1.5;
+}
+
+.field textarea.textarea-md {
+  min-height: 200px;
+  width: 100%;
+  line-height: 1.5;
+}
+
+.field textarea.textarea-prompt {
+  min-height: 220px;
+  width: 100%;
+  line-height: 1.45;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+}
+
+.field textarea.textarea-prompt.compact {
+  min-height: 96px;
+}
+
+.field textarea.textarea-prompt {
+  min-height: 220px;
+  width: 100%;
+  line-height: 1.45;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+}
+
+.field textarea.textarea-prompt.compact {
+  min-height: 96px;
 }
 
 .btn {
@@ -249,6 +304,18 @@ button {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.75rem;
+}
+
+.action-feedback {
+  margin-top: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+
+.action-feedback .status {
+  margin: 0;
 }
 
 .actions.compact {
@@ -382,7 +449,8 @@ button {
   .app-shell {
     grid-template-columns: 1fr;
   }
-  .grid-2 {
+  .grid-2,
+  .grid-3 {
     grid-template-columns: 1fr;
   }
 }

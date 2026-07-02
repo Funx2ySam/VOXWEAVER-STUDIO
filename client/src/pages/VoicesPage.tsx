@@ -154,9 +154,15 @@ export function VoicesPage() {
       });
       setPreviewUrls((prev) => ({ ...prev, [entry.id]: downloadUrl(result.download_id) }));
       setPreviewDownloadIds((prev) => ({ ...prev, [entry.id]: result.download_id }));
-      usePendingAudioStore
-        .getState()
-        .register(result.download_id, entry.sample_text ?? entry.role_name ?? t("voices.previewFallback"));
+      const store = usePendingAudioStore.getState();
+      const previousId = previewDownloadIds[entry.id];
+      if (previousId) store.unregister(previousId);
+      store.register(
+        result.download_id,
+        entry.sample_text ?? entry.role_name ?? t("voices.previewFallback"),
+        "voices",
+        { reset: true }
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -175,7 +181,10 @@ export function VoicesPage() {
       });
       setPreviewUrls((prev) => ({ ...prev, selected: downloadUrl(result.download_id) }));
       setPreviewDownloadIds((prev) => ({ ...prev, selected: result.download_id }));
-      usePendingAudioStore.getState().register(result.download_id, previewText);
+      const store = usePendingAudioStore.getState();
+      const previousId = previewDownloadIds.selected;
+      if (previousId) store.unregister(previousId);
+      store.register(result.download_id, previewText, "voices", { reset: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }

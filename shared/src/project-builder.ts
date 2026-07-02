@@ -1,4 +1,5 @@
 import type { AiOptimizedProject, AiOptimizeMode } from "./types.js";
+import { DEFAULT_MODE_PROMPTS, type DeepseekModePromptKey, type DeepseekPromptSettings } from "./ai-prompts.js";
 import { defaultFishParams } from "./schemas.js";
 
 export function buildPassthroughProject(
@@ -39,22 +40,19 @@ export function buildPassthroughProject(
   };
 }
 
-export function getModeUserPrompt(mode: AiOptimizeMode, text: string, customPrompt?: string): string {
-  const prompts: Record<Exclude<AiOptimizeMode, "none" | "custom">, string> = {
-    light:
-      "Apply light optimization: fix punctuation, sentence breaks, pauses, and number pronunciation for TTS.",
-    expressive:
-      "Add appropriate Fish S2 square-bracket emotion and tone cues for expressive delivery.",
-    narration: "Optimize as professional narration suitable for audiobooks or documentaries.",
-    multi_role:
-      "Split into narrator and character roles with stable role_id values and natural dialogue segments. For each role, set suggested_voice_style with gender and delivery cues (e.g. mysterious, cool, female). Prefix each segment tts_text with the role style in Fish S2 square brackets, e.g. [mysterious, cool, female]台词内容.",
-  };
+export function getModeUserPrompt(
+  mode: AiOptimizeMode,
+  text: string,
+  customPrompt?: string,
+  promptSettings?: Pick<DeepseekPromptSettings, "mode_prompts">
+): string {
+  const prompts = promptSettings?.mode_prompts ?? DEFAULT_MODE_PROMPTS;
 
   if (mode === "custom" && customPrompt) {
     return `${customPrompt}\n\nOriginal text:\n${text}`;
   }
   if (mode in prompts) {
-    return `${prompts[mode as keyof typeof prompts]}\n\nOriginal text:\n${text}`;
+    return `${prompts[mode as DeepseekModePromptKey]}\n\nOriginal text:\n${text}`;
   }
   return text;
 }

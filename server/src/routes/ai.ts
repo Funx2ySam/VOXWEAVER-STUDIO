@@ -13,6 +13,7 @@ import { mapWithConcurrency } from "../utils/concurrency.js";
 import { AppError } from "../utils/errors.js";
 import { newId } from "../storage/filesystem.js";
 import { optimizeText, reviewMultiRoleProject } from "../services/deepseek.js";
+import { decodeTextBuffer, decodeUploadFilename } from "../utils/text-encoding.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -75,10 +76,10 @@ aiRouter.post("/optimize-files", upload.array("files"), async (req, res, next) =
       config.maxParallelAi,
       async (file) => {
         const file_id = newId("file");
-        const original_text = file.buffer.toString("utf8");
+        const original_text = decodeTextBuffer(file.buffer);
         const job: BatchFileJob = {
           file_id,
-          filename: file.originalname,
+          filename: decodeUploadFilename(file.originalname),
           original_text,
           voice_binding: { type: "default", label: "Default Fish Voice" },
           fish_params: { ...defaultFishParams, text: original_text },
