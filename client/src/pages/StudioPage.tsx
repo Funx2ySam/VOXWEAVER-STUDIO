@@ -1,41 +1,37 @@
 import { useState } from "react";
-import type { AiOptimizedProject, FishTTSRequest, SegmentGenerationTask, VoiceBinding } from "@voxweaver/shared";
+import type { AiOptimizedProject, FishTTSRequest, VoiceBinding } from "@voxweaver/shared";
 import { defaultFishParams } from "@voxweaver/shared";
 import { FishParamsPanel } from "../components/FishParamsPanel";
 import { SegmentTaskQueue } from "../components/SegmentTaskQueue";
 import { VoiceBindingPanel } from "../components/VoiceBindingPanel";
+import { useSegmentTaskQueues } from "../hooks/useSegmentTaskQueues";
 import { useSettingsStore } from "../stores/settings";
 import { apiFetch, downloadUrl } from "../utils/api";
 
-type TaskWithDownload = SegmentGenerationTask & { audio_download_path?: string };
-
 type StudioGenerateResult = {
-  tasks: TaskWithDownload[];
+  tasks: import("../hooks/useSegmentTaskQueues").TaskWithDownload[];
   merged?: { mergedPath: string; downloadId: string };
   projectId: string;
-  exports?: {
-    project_json: string;
-    optimized_script: string;
-    segments_csv: string;
-    merged_mp3: string;
-    all_segments_zip: string;
-  };
+  exports?: Record<string, string>;
 };
 
-function mergeTasksBySegment(existing: TaskWithDownload[], incoming: TaskWithDownload[]): TaskWithDownload[] {
-  const map = new Map(existing.map((t) => [t.segment_id, t]));
-  for (const task of incoming) map.set(task.segment_id, task);
-  return Array.from(map.values()).sort((a, b) => a.segment_id.localeCompare(b.segment_id));
+function assertInstantCloneReady(bindings: Record<string, VoiceBinding>): void {
+  for (const [roleId, binding] of Object.entries(bindings)) {
+    if (binding.type !== "instant_clone") continue;
+    const refs = binding.references ?? [];
+    if (!refs.length || !refs.every((r) => r.file_id)) {
+      throw new Error(`Upload reference audio for role ${roleId} before generating.`);
+    }
+  }
 }
 
 export function StudioPage() {
   const { deepseekModel } = useSettingsStore();
+  const queues = useSegmentTaskQueues();
   const [text, setText] = useState("");
   const [project, setProject] = useState<AiOptimizedProject | null>(null);
   const [roleBindings, setRoleBindings] = useState<Record<string, VoiceBinding>>({});
   const [fishParams, setFishParams] = useState<FishTTSRequest>({ ...defaultFishParams, text: "" });
-  const [previewTasks, setPreviewTasks] = useState<TaskWithDownload[]>([]);
-  const [finalTasks, setFinalTasks] = useState<TaskWithDownload[]>([]);
   const [studioProjectId, setStudioProjectId] = useState<string | null>(null);
   const [exportsReady, setExportsReady] = useState(false);
   const [loading, setLoading] = useState("");
@@ -45,8 +41,7 @@ export function StudioPage() {
     setLoading("Splitting roles...");
     setError("");
     setStudioProjectId(null);
-    setPreviewTasks([]);
-    setFinalTasks([]);
+    queues.resetQueues();
     setExportsReady(false);
     try {
       const result = await apiFetch<{ project: AiOptimizedProject }>("/ai/optimize", {
@@ -72,6 +67,7 @@ export function StudioPage() {
     setLoading(`${mode} generation...`);
     setError("");
     try {
+      assertInstantCloneReady(roleBindings);
       const result = await apiFetch<StudioGenerateResult>("/segments/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -86,13 +82,8 @@ export function StudioPage() {
       });
 
       setStudioProjectId((prev) => prev ?? result.projectId);
-
-      if (mode === "preview") {
-        setPreviewTasks((prev) => mergeTasksBySegment(prev, result.tasks));
-      } else {
-        setFinalTasks(result.tasks);
-        setExportsReady(!!result.exports);
-      }
+      queues.upsertTasks(mode, result.tasks);
+      if (mode === "final") setExportsReady(!!result.exports);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -145,6 +136,7 @@ export function StudioPage() {
                     <td>{role.suggested_voice_style}</td>
                     <td>
                       <VoiceBindingPanel
+                        apiMode="upload-first"
                         compact
                         binding={roleBindings[role.role_id] ?? { type: "default", label: "Default Fish Voice" }}
                         onChange={(b) => setRoleBindings((prev) => ({ ...prev, [role.role_id]: b }))}
@@ -214,14 +206,14 @@ export function StudioPage() {
 
       <SegmentTaskQueue
         title="Preview queue"
-        tasks={previewTasks}
+        tasks={queues.previewTasks}
         projectId={studioProjectId}
         onRegenerate={(segmentId) => generate("preview", [segmentId])}
       />
 
       <SegmentTaskQueue
         title="Final queue"
-        tasks={finalTasks}
+        tasks={queues.finalTasks}
         projectId={studioProjectId}
         onRegenerate={(segmentId) => generate("final", [segmentId])}
       />

@@ -4,13 +4,24 @@ SCRATCH="${1:?scratch dir required}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "=== VoxWeaver verification capture $(date -u +%Y-%m-%dT%H:%M:%SZ) ===" | tee "$SCRATCH/unit-tests.log"
-npm test 2>&1 | tee -a "$SCRATCH/unit-tests.log"
-UNIT_EXIT=${PIPESTATUS[0]}
+{
+  echo "=== VoxWeaver unit tests $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+  npm run test -w shared
+  npm run test -w client
+} >"$SCRATCH/unit-tests.log" 2>&1
+UNIT_EXIT=$?
 
-echo "" | tee -a "$SCRATCH/integration-tests.log"
-echo "=== Integration artifact paths ===" | tee -a "$SCRATCH/integration-tests.log"
-find "$ROOT/outputs" -type f \( -name "*.mp3" -o -name "*.wav" -o -name "*.zip" -o -name "*.json" -o -name "segments.csv" \) 2>/dev/null | head -50 | tee -a "$SCRATCH/integration-tests.log" || true
-echo "integration_exit=$UNIT_EXIT" | tee -a "$SCRATCH/integration-tests.log"
+INTEGRATION_EXIT=0
+{
+  echo "=== VoxWeaver integration tests $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+  npm run test -w server || INTEGRATION_EXIT=$?
+  echo ""
+  echo "=== Integration artifact paths ==="
+  find "$ROOT/outputs" -type f \( -name "*.mp3" -o -name "*.wav" -o -name "*.zip" -o -name "*.json" -o -name "segments.csv" \) 2>/dev/null | head -80 || true
+  echo "integration_exit=$INTEGRATION_EXIT"
+} >"$SCRATCH/integration-tests.log" 2>&1
 
-exit "$UNIT_EXIT"
+if [[ "$UNIT_EXIT" -ne 0 || "$INTEGRATION_EXIT" -ne 0 ]]; then
+  exit 1
+fi
+exit 0

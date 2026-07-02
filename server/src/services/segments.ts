@@ -17,6 +17,25 @@ import { newId, outputPath, writeFileSafe } from "../storage/filesystem.js";
 import { mergeAudioFiles } from "./ffmpeg.js";
 import { loadInstantCloneReferences, synthesizeTTS } from "./fish.js";
 
+async function loadExistingSegmentAudio(
+  segmentDir: string,
+  segments: AiOptimizedProject["segments"]
+): Promise<Record<string, string>> {
+  const map: Record<string, string> = {};
+  let files: string[] = [];
+  try {
+    files = await fsPromises.readdir(segmentDir);
+  } catch {
+    return map;
+  }
+  for (const seg of sortSegments(segments)) {
+    const prefix = `${String(seg.order).padStart(3, "0")}-${seg.role_id}`;
+    const match = files.find((f) => f.startsWith(prefix + "."));
+    if (match) map[seg.segment_id] = path.join(segmentDir, match);
+  }
+  return map;
+}
+
 export type StudioExports = {
   project_json: string;
   optimized_script: string;
@@ -86,7 +105,7 @@ export async function generateSegments(params: {
   let exports: StudioExports | undefined;
 
   if (params.mode === "final") {
-    const audioBySegmentId: Record<string, string> = {};
+    const audioBySegmentId = await loadExistingSegmentAudio(segmentDir, params.project.segments);
     for (const task of completed) {
       if (task.audio_path) audioBySegmentId[task.segment_id] = task.audio_path;
     }

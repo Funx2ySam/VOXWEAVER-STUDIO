@@ -229,6 +229,56 @@ describe("API integration", () => {
     await fs.stat(path.join(projectDir, "all-segments.zip"));
   });
 
+  it("POST /api/segments/generate final partial regen merges all segment audios on disk", async () => {
+    const wavBuffer = await fs.readFile(fixtureWav);
+    nock(FISH).post("/v1/tts").reply(200, wavBuffer);
+
+    const studioProject = {
+      ...sampleProject,
+      mode: "multi_role",
+      segments: [
+        { ...sampleProject.segments[0], segment_id: "seg_001", order: 1, pause_after_ms: 100 },
+        {
+          ...sampleProject.segments[0],
+          segment_id: "seg_002",
+          order: 2,
+          tts_text: "Second",
+          pause_after_ms: 0,
+        },
+      ],
+    };
+
+    const first = await request(app)
+      .post("/api/segments/generate")
+      .send({
+        project: studioProject,
+        role_voice_bindings: { narrator: { type: "default", label: "Default Fish Voice" } },
+        default_fish_params: { format: "wav" },
+        mode: "preview",
+        segment_ids: ["seg_001"],
+      })
+      .expect(200);
+
+    nock(FISH).post("/v1/tts").reply(200, wavBuffer);
+
+    const second = await request(app)
+      .post("/api/segments/generate")
+      .send({
+        project: studioProject,
+        role_voice_bindings: { narrator: { type: "default", label: "Default Fish Voice" } },
+        default_fish_params: { format: "wav" },
+        mode: "final",
+        segment_ids: ["seg_002"],
+        project_id: first.body.projectId,
+      })
+      .expect(200);
+
+    const merged = path.join(config.outputDir, first.body.projectId, "merged.mp3");
+    const mergedStat = await fs.stat(merged);
+    expect(mergedStat.size).toBeGreaterThan(0);
+    expect(second.body.tasks).toHaveLength(1);
+  });
+
   it("POST /api/tts instant_clone via uploaded file_id references", async () => {
     const uploadedName = `test-ref-${Date.now()}.wav`;
     const uploadedPath = path.join(config.uploadDir, uploadedName);
@@ -264,6 +314,64 @@ describe("API integration", () => {
       .expect(200);
 
     const stat = await fs.stat(res.body.mergedPath);
+    expect(stat.size).toBeGreaterThan(0);
+  });
+
+  it("POST /api/segments/generate instant_clone via uploaded file_id", async () => {
+    const uploadedName = `seg-clone-${Date.now()}.wav`;
+    await fs.copyFile(fixtureWav, path.join(config.uploadDir, uploadedName));
+
+    nock(FISH).post("/v1/tts").reply(200, Buffer.from("segment-clone-audio"));
+
+    const res = await request(app)
+      .post("/api/segments/generate")
+      .send({
+        project: sampleProject,
+        role_voice_bindings: {
+          narrator: {
+            type: "instant_clone",
+            references: [{ file_id: uploadedName, filename: "ref.wav", transcript: "hello" }],
+          },
+        },
+        default_fish_params: { format: "mp3" },
+        mode: "preview",
+      })
+      .expect(200);
+
+    expect(res.body.tasks[0].status).toBe("success");
+    expect(res.body.tasks[0].audio_download_path).toBeTruthy();
+  });
+
+  it("POST /api/batch/generate instant_clone via uploaded file_id", async () => {
+    const uploadedName = `batch-clone-${Date.now()}.wav`;
+    await fs.copyFile(fixtureWav, path.join(config.uploadDir, uploadedName));
+
+    nock(FISH).post("/v1/tts").reply(200, Buffer.from("batch-clone-audio"));
+
+    const res = await request(app)
+      .post("/api/batch/generate")
+      .send({
+        jobs: [
+          {
+            file_id: "file_clone",
+            filename: "clone.txt",
+            original_text: "Clone text",
+            optimized_project: sampleProject,
+            voice_binding: {
+              type: "instant_clone",
+              references: [{ file_id: uploadedName, filename: "ref.wav", transcript: "hi" }],
+            },
+            fish_params: { text: "Clone text", format: "mp3" },
+            ai_status: "success",
+            tts_status: "pending",
+          },
+        ],
+        fish_params: { format: "mp3" },
+      })
+      .expect(200);
+
+    expect(res.body.manifest.files[0].tts_status).toBe("success");
+    const stat = await fs.stat(res.body.zip_path);
     expect(stat.size).toBeGreaterThan(0);
   });
 

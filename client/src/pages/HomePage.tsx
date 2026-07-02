@@ -1,28 +1,27 @@
 import { useEffect, useState } from "react";
-import type { AiOptimizedProject, AiOptimizeMode, FishTTSRequest, VoiceBinding } from "@voxweaver/shared";
+import type { AiOptimizedProject, AiOptimizeMode, FishTTSRequest } from "@voxweaver/shared";
 import { EmotionToolbar } from "../components/EmotionToolbar";
 import { FishParamsPanel } from "../components/FishParamsPanel";
 import { VoiceBindingPanel } from "../components/VoiceBindingPanel";
+import { useVoiceBindingState } from "../hooks/useVoiceBindingState";
 import { useSettingsStore } from "../stores/settings";
 import { apiFetch, downloadUrl } from "../utils/api";
-import { useInstantCloneFiles } from "../hooks/useInstantCloneFiles";
 import { synthesizeViaApi } from "../utils/tts";
 import { buildFishCurl } from "../utils/curl";
 
 export function HomePage() {
   const { deepseekModel, defaultFishParams, load, setDeepseekModel } = useSettingsStore();
+  const voice = useVoiceBindingState("home");
   const [text, setText] = useState("");
   const [optimizedText, setOptimizedText] = useState("");
   const [project, setProject] = useState<AiOptimizedProject | null>(null);
   const [aiMode, setAiMode] = useState<AiOptimizeMode>("none");
   const [customPrompt, setCustomPrompt] = useState("");
   const [fishParams, setFishParams] = useState<FishTTSRequest>({ ...defaultFishParams, text: "" });
-  const [voiceBinding, setVoiceBinding] = useState<VoiceBinding>({ type: "default", label: "Default Fish Voice" });
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [downloadId, setDownloadId] = useState<string | null>(null);
   const [loading, setLoading] = useState("");
   const [error, setError] = useState("");
-  const { setMsgpackFiles, getMsgpackInput, clearMsgpackFiles } = useInstantCloneFiles();
 
   useEffect(() => {
     load().then(() => {
@@ -55,11 +54,15 @@ export function HomePage() {
     setError("");
     const ttsText = optimizedText || text;
     try {
+      const binding =
+        voice.binding.type === "instant_clone" && voice.msgpackInputForDirectApi()
+          ? voice.binding
+          : voice.bindingForJsonApi();
       const result = await synthesizeViaApi(
         ttsText,
-        voiceBinding,
+        binding,
         { ...fishParams, text: ttsText },
-        getMsgpackInput()
+        voice.msgpackInputForDirectApi()
       );
       setDownloadId(result.download_id);
       setAudioUrl(downloadUrl(result.download_id));
@@ -73,7 +76,7 @@ export function HomePage() {
   const ttsText = optimizedText || text;
   const requestPreview = {
     text: ttsText,
-    voice_binding: voiceBinding,
+    voice_binding: voice.binding,
     fish_params: { ...fishParams, text: ttsText },
   };
 
@@ -154,12 +157,10 @@ export function HomePage() {
       </div>
 
       <VoiceBindingPanel
-        binding={voiceBinding}
-        onChange={(b) => {
-          if (b.type !== "instant_clone") clearMsgpackFiles();
-          setVoiceBinding(b);
-        }}
-        onMsgpackFiles={setMsgpackFiles}
+        apiMode="direct"
+        binding={voice.binding}
+        onChange={voice.setBinding}
+        onMsgpackInput={voice.setMsgpackInput}
       />
       <FishParamsPanel params={fishParams} onChange={setFishParams} />
 
@@ -174,7 +175,7 @@ export function HomePage() {
               buildFishCurl(
                 ttsText,
                 fishParams,
-                voiceBinding.type === "reference_id" ? voiceBinding.reference_id : undefined
+                voice.binding.type === "reference_id" ? voice.binding.reference_id : undefined
               )
             )
           }
