@@ -23,11 +23,26 @@ downloadRouter.get("/:id", (req, res, next) => {
   }
 });
 
+downloadRouter.get("/:id/:folder/:filename", (req, res, next) => {
+  try {
+    const filePath = path.join(
+      config.outputDir,
+      req.params.id,
+      req.params.folder,
+      req.params.filename
+    );
+    if (!fs.existsSync(filePath)) throw new AppError("File not found", 404);
+    res.download(filePath, req.params.filename);
+  } catch (error) {
+    next(error);
+  }
+});
+
 downloadRouter.get("/:id/:filename", (req, res, next) => {
   try {
     const filePath = path.join(config.outputDir, req.params.id, req.params.filename);
     if (!fs.existsSync(filePath)) throw new AppError("File not found", 404);
-    res.download(filePath);
+    res.download(filePath, req.params.filename);
   } catch (error) {
     next(error);
   }

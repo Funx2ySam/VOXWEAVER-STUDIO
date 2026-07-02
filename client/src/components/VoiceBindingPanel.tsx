@@ -1,18 +1,22 @@
 import { useState } from "react";
 import type { VoiceBinding } from "@voxweaver/shared";
+import type { InstantCloneInput } from "../utils/tts";
 import { uploadReferenceAudio } from "../utils/tts";
 
 type Props = {
   binding: VoiceBinding;
   onChange: (binding: VoiceBinding) => void;
   compact?: boolean;
+  onMsgpackFiles?: (input: InstantCloneInput) => void;
 };
 
-export function VoiceBindingPanel({ binding, onChange, compact }: Props) {
+export function VoiceBindingPanel({ binding, onChange, compact, onMsgpackFiles }: Props) {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
+  const [msgpackFiles, setMsgpackFiles] = useState<File[]>([]);
+  const [msgpackTranscripts, setMsgpackTranscripts] = useState<string[]>([]);
 
-  const handleInstantCloneUpload = async (files: FileList | null) => {
+  const handleServerUpload = async (files: FileList | null) => {
     if (!files?.length || binding.type !== "instant_clone") return;
     setUploading(true);
     setUploadError("");
@@ -34,6 +38,23 @@ export function VoiceBindingPanel({ binding, onChange, compact }: Props) {
     }
   };
 
+  const handleMsgpackSelect = (files: FileList | null) => {
+    if (!files?.length || binding.type !== "instant_clone") return;
+    const list = Array.from(files);
+    const transcripts = list.map(() => "");
+    setMsgpackFiles(list);
+    setMsgpackTranscripts(transcripts);
+    onChange({ type: "instant_clone", references: [] });
+    onMsgpackFiles?.({ files: list, transcripts });
+  };
+
+  const updateMsgpackTranscript = (idx: number, transcript: string) => {
+    const transcripts = [...msgpackTranscripts];
+    transcripts[idx] = transcript;
+    setMsgpackTranscripts(transcripts);
+    onMsgpackFiles?.({ files: msgpackFiles, transcripts });
+  };
+
   const wrapperClass = compact ? "" : "card";
 
   return (
@@ -45,6 +66,7 @@ export function VoiceBindingPanel({ binding, onChange, compact }: Props) {
           value={binding.type}
           onChange={(e) => {
             const type = e.target.value;
+            setMsgpackFiles([]);
             if (type === "default") onChange({ type: "default", label: "Default Fish Voice" });
             if (type === "reference_id") onChange({ type: "reference_id", reference_id: "" });
             if (type === "instant_clone") onChange({ type: "instant_clone", references: [] });
@@ -102,8 +124,22 @@ export function VoiceBindingPanel({ binding, onChange, compact }: Props) {
       {binding.type === "instant_clone" && (
         <>
           <div className="field">
-            <label>Reference audio (WAV/MP3/M4A/OPUS)</label>
-            <input type="file" accept="audio/*" multiple onChange={(e) => handleInstantCloneUpload(e.target.files)} />
+            <label>Direct MessagePack clone (send at generate)</label>
+            <input type="file" accept="audio/*" multiple onChange={(e) => handleMsgpackSelect(e.target.files)} />
+          </div>
+          {msgpackFiles.map((file, idx) => (
+            <div key={file.name} className="field">
+              <label>Transcript — {file.name}</label>
+              <input
+                value={msgpackTranscripts[idx] ?? ""}
+                placeholder="Accurate transcript for MessagePack request"
+                onChange={(e) => updateMsgpackTranscript(idx, e.target.value)}
+              />
+            </div>
+          ))}
+          <div className="field">
+            <label>Or pre-upload references (server file_id)</label>
+            <input type="file" accept="audio/*" multiple onChange={(e) => handleServerUpload(e.target.files)} />
           </div>
           {binding.references.map((ref, idx) => (
             <div key={ref.file_id} className="field">

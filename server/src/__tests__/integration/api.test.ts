@@ -163,6 +163,20 @@ describe("API integration", () => {
       .expect(200);
     expect(res.body.tasks).toHaveLength(2);
     expect(res.body.tasks[0].status).toBe("success");
+    expect(res.body.tasks[0].audio_download_path).toMatch(/^segments\//);
+
+    const segFile = path.join(
+      config.outputDir,
+      res.body.projectId,
+      res.body.tasks[0].audio_download_path
+    );
+    const segStat = await fs.stat(segFile);
+    expect(segStat.size).toBeGreaterThan(0);
+
+    const dl = await request(app)
+      .get(`/api/download/${res.body.projectId}/${res.body.tasks[0].audio_download_path}`)
+      .expect(200);
+    expect(dl.headers["content-disposition"]).toBeTruthy();
   });
 
   it("POST /api/segments/generate final mode merges with pauses and exports", async () => {
@@ -282,6 +296,32 @@ describe("API integration", () => {
     const stat = await fs.stat(zipPath);
     expect(stat.size).toBeGreaterThan(0);
     expect(res.body.manifest.files).toHaveLength(1);
+  });
+
+  it("GET /api/voices lists voices", async () => {
+    nock(FISH).get("/model").query(true).reply(200, { items: [{ _id: "v1", title: "Test" }] });
+
+    const res = await request(app).get("/api/voices?self_only=true").expect(200);
+    expect(res.body.items).toHaveLength(1);
+  });
+
+  it("PATCH /api/voices/:id updates metadata", async () => {
+    nock(FISH)
+      .patch("/model/voice-1")
+      .reply(200, { _id: "voice-1", title: "Updated", description: "New desc" });
+
+    const res = await request(app)
+      .patch("/api/voices/voice-1")
+      .send({ title: "Updated", description: "New desc" })
+      .expect(200);
+    expect(res.body.title).toBe("Updated");
+  });
+
+  it("DELETE /api/voices/:id removes voice", async () => {
+    nock(FISH).delete("/model/voice-2").reply(200, {});
+
+    const res = await request(app).delete("/api/voices/voice-2").expect(200);
+    expect(res.body.ok).toBe(true);
   });
 
   it("GET /api/settings returns models", async () => {

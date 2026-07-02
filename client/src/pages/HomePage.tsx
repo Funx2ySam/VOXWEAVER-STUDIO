@@ -5,6 +5,7 @@ import { FishParamsPanel } from "../components/FishParamsPanel";
 import { VoiceBindingPanel } from "../components/VoiceBindingPanel";
 import { useSettingsStore } from "../stores/settings";
 import { apiFetch, downloadUrl } from "../utils/api";
+import { useInstantCloneFiles } from "../hooks/useInstantCloneFiles";
 import { synthesizeViaApi } from "../utils/tts";
 import { buildFishCurl } from "../utils/curl";
 
@@ -21,6 +22,7 @@ export function HomePage() {
   const [downloadId, setDownloadId] = useState<string | null>(null);
   const [loading, setLoading] = useState("");
   const [error, setError] = useState("");
+  const { setMsgpackFiles, getMsgpackInput, clearMsgpackFiles } = useInstantCloneFiles();
 
   useEffect(() => {
     load().then(() => {
@@ -53,7 +55,12 @@ export function HomePage() {
     setError("");
     const ttsText = optimizedText || text;
     try {
-      const result = await synthesizeViaApi(ttsText, voiceBinding, { ...fishParams, text: ttsText });
+      const result = await synthesizeViaApi(
+        ttsText,
+        voiceBinding,
+        { ...fishParams, text: ttsText },
+        getMsgpackInput()
+      );
       setDownloadId(result.download_id);
       setAudioUrl(downloadUrl(result.download_id));
     } catch (e) {
@@ -146,7 +153,14 @@ export function HomePage() {
         </div>
       </div>
 
-      <VoiceBindingPanel binding={voiceBinding} onChange={setVoiceBinding} />
+      <VoiceBindingPanel
+        binding={voiceBinding}
+        onChange={(b) => {
+          if (b.type !== "instant_clone") clearMsgpackFiles();
+          setVoiceBinding(b);
+        }}
+        onMsgpackFiles={setMsgpackFiles}
+      />
       <FishParamsPanel params={fishParams} onChange={setFishParams} />
 
       <div className="card">

@@ -1,26 +1,16 @@
-import { useState } from "react";
-import type { VoiceBinding } from "@voxweaver/shared";
+import { useCallback, useState } from "react";
 import type { InstantCloneInput } from "../utils/tts";
 
-export function useInstantCloneFiles() {
-  const [cloneFiles, setCloneFiles] = useState<Record<string, InstantCloneInput>>({});
+export function useInstantCloneFiles(scope = "default") {
+  const [cloneInput, setCloneInput] = useState<InstantCloneInput | undefined>();
 
-  const trackBinding = (key: string, binding: VoiceBinding, files?: File[]) => {
-    if (binding.type !== "instant_clone" || !files?.length) return;
-    setCloneFiles((prev) => ({
-      ...prev,
-      [key]: {
-        files,
-        transcripts: binding.references.map((r) => r.transcript),
-      },
-    }));
-  };
+  const setMsgpackFiles = useCallback((files: File[], transcripts: string[]) => {
+    setCloneInput({ files, transcripts });
+  }, []);
 
-  const getCloneInput = (key: string, binding: VoiceBinding): InstantCloneInput | undefined => {
-    if (binding.type !== "instant_clone") return undefined;
-    if (cloneFiles[key]) return cloneFiles[key];
-    return undefined;
-  };
+  const clearMsgpackFiles = useCallback(() => setCloneInput(undefined), []);
 
-  return { trackBinding, getCloneInput, setCloneFiles };
+  const getMsgpackInput = useCallback((): InstantCloneInput | undefined => cloneInput, [cloneInput]);
+
+  return { scope, cloneInput, setMsgpackFiles, clearMsgpackFiles, getMsgpackInput };
 }

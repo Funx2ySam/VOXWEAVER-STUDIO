@@ -1,13 +1,16 @@
 import { useState } from "react";
-import type { AiOptimizedProject, FishTTSRequest, VoiceBinding } from "@voxweaver/shared";
+import type { AiOptimizedProject, FishTTSRequest, SegmentGenerationTask, VoiceBinding } from "@voxweaver/shared";
 import { defaultFishParams } from "@voxweaver/shared";
 import { FishParamsPanel } from "../components/FishParamsPanel";
+import { SegmentTaskQueue } from "../components/SegmentTaskQueue";
 import { VoiceBindingPanel } from "../components/VoiceBindingPanel";
 import { useSettingsStore } from "../stores/settings";
 import { apiFetch, downloadUrl } from "../utils/api";
 
+type TaskWithDownload = SegmentGenerationTask & { audio_download_path?: string };
+
 type StudioGenerateResult = {
-  tasks: unknown[];
+  tasks: TaskWithDownload[];
   merged?: { mergedPath: string; downloadId: string };
   projectId: string;
   exports?: {
@@ -19,15 +22,21 @@ type StudioGenerateResult = {
   };
 };
 
+function mergeTasksBySegment(existing: TaskWithDownload[], incoming: TaskWithDownload[]): TaskWithDownload[] {
+  const map = new Map(existing.map((t) => [t.segment_id, t]));
+  for (const task of incoming) map.set(task.segment_id, task);
+  return Array.from(map.values()).sort((a, b) => a.segment_id.localeCompare(b.segment_id));
+}
+
 export function StudioPage() {
   const { deepseekModel } = useSettingsStore();
   const [text, setText] = useState("");
   const [project, setProject] = useState<AiOptimizedProject | null>(null);
   const [roleBindings, setRoleBindings] = useState<Record<string, VoiceBinding>>({});
   const [fishParams, setFishParams] = useState<FishTTSRequest>({ ...defaultFishParams, text: "" });
-  const [previewTasks, setPreviewTasks] = useState<unknown[]>([]);
-  const [finalTasks, setFinalTasks] = useState<unknown[]>([]);
-  const [projectId, setProjectId] = useState<string | null>(null);
+  const [previewTasks, setPreviewTasks] = useState<TaskWithDownload[]>([]);
+  const [finalTasks, setFinalTasks] = useState<TaskWithDownload[]>([]);
+  const [studioProjectId, setStudioProjectId] = useState<string | null>(null);
   const [exportsReady, setExportsReady] = useState(false);
   const [loading, setLoading] = useState("");
   const [error, setError] = useState("");
@@ -35,6 +44,10 @@ export function StudioPage() {
   const splitRoles = async () => {
     setLoading("Splitting roles...");
     setError("");
+    setStudioProjectId(null);
+    setPreviewTasks([]);
+    setFinalTasks([]);
+    setExportsReady(false);
     try {
       const result = await apiFetch<{ project: AiOptimizedProject }>("/ai/optimize", {
         method: "POST",
@@ -68,14 +81,18 @@ export function StudioPage() {
           default_fish_params: fishParams,
           mode,
           segment_ids: segmentIds,
+          project_id: studioProjectId ?? undefined,
         }),
       });
-      if (mode === "preview") setPreviewTasks(result.tasks);
-      else {
+
+      setStudioProjectId((prev) => prev ?? result.projectId);
+
+      if (mode === "preview") {
+        setPreviewTasks((prev) => mergeTasksBySegment(prev, result.tasks));
+      } else {
         setFinalTasks(result.tasks);
         setExportsReady(!!result.exports);
       }
-      setProjectId(result.projectId);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -102,6 +119,7 @@ export function StudioPage() {
             Final queue + merge
           </button>
         </div>
+        {studioProjectId && <p className="status">Studio project: {studioProjectId}</p>}
       </div>
 
       <FishParamsPanel params={fishParams} onChange={setFishParams} />
@@ -194,32 +212,38 @@ export function StudioPage() {
         </>
       )}
 
-      {(previewTasks.length > 0 || finalTasks.length > 0) && (
-        <div className="card">
-          <h3>Generation queues</h3>
-          <p>Preview tasks: {previewTasks.length}</p>
-          <p>Final tasks: {finalTasks.length}</p>
-        </div>
-      )}
+      <SegmentTaskQueue
+        title="Preview queue"
+        tasks={previewTasks}
+        projectId={studioProjectId}
+        onRegenerate={(segmentId) => generate("preview", [segmentId])}
+      />
 
-      {projectId && exportsReady && (
+      <SegmentTaskQueue
+        title="Final queue"
+        tasks={finalTasks}
+        projectId={studioProjectId}
+        onRegenerate={(segmentId) => generate("final", [segmentId])}
+      />
+
+      {studioProjectId && exportsReady && (
         <div className="card">
           <h3>Merged output & exports</h3>
-          <audio controls src={downloadUrl(projectId, "merged.mp3")} />
+          <audio controls src={downloadUrl(studioProjectId, "merged.mp3")} />
           <div className="actions">
-            <a className="btn" href={downloadUrl(projectId, "merged.mp3")}>
+            <a className="btn" href={downloadUrl(studioProjectId, "merged.mp3")}>
               merged.mp3
             </a>
-            <a className="btn secondary" href={downloadUrl(projectId, "project.json")}>
+            <a className="btn secondary" href={downloadUrl(studioProjectId, "project.json")}>
               project.json
             </a>
-            <a className="btn secondary" href={downloadUrl(projectId, "optimized-script.txt")}>
+            <a className="btn secondary" href={downloadUrl(studioProjectId, "optimized-script.txt")}>
               optimized-script.txt
             </a>
-            <a className="btn secondary" href={downloadUrl(projectId, "segments.csv")}>
+            <a className="btn secondary" href={downloadUrl(studioProjectId, "segments.csv")}>
               segments.csv
             </a>
-            <a className="btn secondary" href={downloadUrl(projectId, "all-segments.zip")}>
+            <a className="btn secondary" href={downloadUrl(studioProjectId, "all-segments.zip")}>
               all-segments.zip
             </a>
           </div>

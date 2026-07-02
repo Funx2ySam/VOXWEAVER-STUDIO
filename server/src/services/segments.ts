@@ -31,13 +31,18 @@ export async function generateSegments(params: {
   default_fish_params: FishTTSParams;
   mode: "preview" | "final";
   segment_ids?: string[];
+  project_id?: string;
 }): Promise<{
-  tasks: ReturnType<typeof buildSegmentGenerationTasks>;
+  tasks: Array<
+    ReturnType<typeof buildSegmentGenerationTasks>[number] & {
+      audio_download_path?: string;
+    }
+  >;
   merged?: { mergedPath: string; downloadId: string };
   projectId: string;
   exports?: StudioExports;
 }> {
-  const projectId = newId("studio");
+  const projectId = params.project_id ?? newId("studio");
   const projectDir = outputPath(projectId);
   const segmentDir = path.join(projectDir, "segments");
   await fsPromises.mkdir(segmentDir, { recursive: true });
@@ -69,6 +74,7 @@ export async function generateSegments(params: {
       await writeFileSafe(segPath, result.audio);
       updated.status = "success";
       updated.audio_path = segPath;
+      (updated as { audio_download_path?: string }).audio_download_path = `segments/${path.basename(segPath)}`;
     } catch (error) {
       updated.status = "failed";
       updated.error = error instanceof Error ? error.message : String(error);

@@ -13,6 +13,7 @@ const schema = z.object({
   default_fish_params: fishTTSParamsSchema,
   mode: z.enum(["preview", "final"]),
   segment_ids: z.array(z.string()).optional(),
+  project_id: z.string().optional(),
 });
 
 export const segmentsRouter = Router();
