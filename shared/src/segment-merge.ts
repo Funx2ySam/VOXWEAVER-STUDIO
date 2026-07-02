@@ -1,0 +1,93 @@
+import type { AiOptimizedProject, AiSegment, MergePlanItem } from "./types.js";
+import type { SegmentGenerationTask } from "./types.js";
+
+export function sortSegments(segments: AiSegment[]): AiSegment[] {
+  return [...segments].sort((a, b) => a.order - b.order);
+}
+
+export function buildMergePlan(
+  segments: AiSegment[],
+  audioBySegmentId: Record<string, string>
+): MergePlanItem[] {
+  const sorted = sortSegments(segments);
+  const plan: MergePlanItem[] = [];
+
+  for (const segment of sorted) {
+    const audioPath = audioBySegmentId[segment.segment_id];
+    if (audioPath) {
+      plan.push({ type: "audio", path: audioPath, segment_id: segment.segment_id });
+    }
+    const pauseMs = segment.pause_after_ms ?? 0;
+    if (pauseMs > 0) {
+      plan.push({
+        type: "silence",
+        pause_ms: pauseMs,
+        segment_id: segment.segment_id,
+      });
+    }
+  }
+
+  return plan;
+}
+
+export function buildSegmentGenerationTasks(
+  project: AiOptimizedProject,
+  roleVoiceBindings: Record<string, import("./types.js").VoiceBinding>,
+  defaultFishParams: import("./types.js").FishTTSParams,
+  mode: "preview" | "final",
+  segmentIds?: string[]
+): SegmentGenerationTask[] {
+  const sorted = sortSegments(project.segments);
+  const filter = segmentIds ? new Set(segmentIds) : null;
+
+  return sorted
+    .filter((s) => !filter || filter.has(s.segment_id))
+    .map((segment) => {
+      const roleBinding =
+        roleVoiceBindings[segment.role_id] ??
+        project.roles.find((r) => r.role_id === segment.role_id)?.voice_binding ?? {
+          type: "default" as const,
+          label: "Default Fish Voice" as const,
+        };
+
+      const fishParams = {
+        ...defaultFishParams,
+        ...(project.roles.find((r) => r.role_id === segment.role_id)?.default_fish_params ?? {}),
+        ...segment.fish_params,
+        text: segment.tts_text,
+      };
+
+      return {
+        task_id: `${mode}_${segment.segment_id}`,
+        mode,
+        segment_id: segment.segment_id,
+        role_id: segment.role_id,
+        tts_text: segment.tts_text,
+        voice_binding: roleBinding,
+        fish_params: fishParams,
+        status: "pending" as const,
+      };
+    });
+}
+
+export function buildBatchZipEntries(
+  jobs: Array<{
+    file_id: string;
+    filename: string;
+    original_text: string;
+    optimized_project?: import("./types.js").AiOptimizedProject;
+    audio_path?: string;
+  }>
+): Array<{ folder: string; files: Record<string, string | Buffer> }> {
+  return jobs.map((job, index) => {
+    const folder = `file-${String(index + 1).padStart(3, "0")}`;
+    const optimizedText =
+      job.optimized_project?.segments.map((s) => s.tts_text).join("\n\n") ?? job.original_text;
+    const files: Record<string, string> = {
+      "original.txt": job.original_text,
+      "optimized.txt": optimizedText,
+      "optimized.json": JSON.stringify(job.optimized_project ?? {}, null, 2),
+    };
+    return { folder, files };
+  });
+}
