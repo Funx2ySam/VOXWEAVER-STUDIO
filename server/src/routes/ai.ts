@@ -3,6 +3,8 @@ import multer from "multer";
 import { z } from "zod";
 import {
   aiOptimizeModeSchema,
+  aiOptimizedProjectSchema,
+  buildProjectCoverageReport,
   type BatchFileJob,
   defaultFishParams,
 } from "@voxweaver/shared";
@@ -10,7 +12,7 @@ import { config } from "../config.js";
 import { mapWithConcurrency } from "../utils/concurrency.js";
 import { AppError } from "../utils/errors.js";
 import { newId } from "../storage/filesystem.js";
-import { optimizeText } from "../services/deepseek.js";
+import { optimizeText, reviewMultiRoleProject } from "../services/deepseek.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -26,6 +28,24 @@ const optimizeSchema = z.object({
 });
 
 export const aiRouter = Router();
+
+const reviewSchema = z.object({
+  original_text: z.string(),
+  project: aiOptimizedProjectSchema,
+  model: z.string().optional(),
+});
+
+aiRouter.post("/review", async (req, res, next) => {
+  try {
+    const body = reviewSchema.parse(req.body);
+    const before = buildProjectCoverageReport(body.original_text, body.project);
+    const project = await reviewMultiRoleProject(body);
+    const after = buildProjectCoverageReport(body.original_text, project);
+    res.json({ project, coverage: { before, after } });
+  } catch (error) {
+    next(error);
+  }
+});
 
 aiRouter.post("/optimize", async (req, res, next) => {
   try {

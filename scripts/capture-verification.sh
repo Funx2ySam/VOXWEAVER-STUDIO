@@ -6,15 +6,15 @@ cd "$ROOT"
 
 {
   echo "=== VoxWeaver unit tests $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-  npm run test -w shared
-  npm run test -w client
+  pnpm -F @voxweaver/shared test
+  pnpm -F @voxweaver/client test
 } >"$SCRATCH/unit-tests.log" 2>&1
 UNIT_EXIT=$?
 
 INTEGRATION_EXIT=0
 {
   echo "=== VoxWeaver integration tests $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-  npm run test -w server || INTEGRATION_EXIT=$?
+  pnpm -F @voxweaver/server test || INTEGRATION_EXIT=$?
   echo ""
   echo "=== Integration artifact paths ==="
   find "$ROOT/outputs" -type f \( -name "*.mp3" -o -name "*.wav" -o -name "*.zip" -o -name "*.json" -o -name "segments.csv" \) 2>/dev/null | head -80 || true

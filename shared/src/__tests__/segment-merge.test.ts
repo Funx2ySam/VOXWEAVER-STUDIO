@@ -100,6 +100,33 @@ describe("buildSegmentGenerationTasks", () => {
     });
   });
 
+  it("applies role style tags to segment tts_text", () => {
+    const tasks = buildSegmentGenerationTasks(
+      {
+        ...sampleProject,
+        roles: [
+          {
+            role_id: "hero",
+            role_name: "Hero",
+            role_type: "character",
+            suggested_voice_style: "mysterious, cool, female",
+          },
+        ],
+        segments: [
+          {
+            ...sampleProject.segments[0],
+            role_id: "hero",
+            tts_text: "修好了吗？",
+          },
+        ],
+      },
+      {},
+      defaultFishParams,
+      "preview"
+    );
+    expect(tasks[0].tts_text).toBe("[mysterious, cool, female]修好了吗？");
+  });
+
   it("filters by segment_ids for final queue", () => {
     const tasks = buildSegmentGenerationTasks(
       sampleProject,

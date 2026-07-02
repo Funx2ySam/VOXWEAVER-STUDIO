@@ -7,7 +7,8 @@ import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../app.js";
 import { config } from "../../config.js";
-import { ensureDirs } from "../../storage/filesystem.js";
+import { studioProjectDir } from "../../services/audio-storage.js";
+import { ensureDirs, writeFileSafe, outputPath } from "../../storage/filesystem.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -74,6 +75,40 @@ describe("API integration", () => {
     expect(res.body.project.segments[0].tts_text).toBe("Hello world");
   });
 
+  it("GET /api/download supports custom filename via query name", async () => {
+    const downloadId = "audio_named";
+    await writeFileSafe(outputPath(downloadId, "audio.mp3"), Buffer.from("fake-mp3-audio"));
+
+    const res = await request(app)
+      .get("/api/download/audio_named")
+      .query({ name: "20260702-125513-修好了吗？.mp3" })
+      .expect(200);
+
+    expect(res.headers["content-disposition"]).toContain("20260702-125513");
+    expect(res.headers["content-disposition"]).toContain(".mp3");
+  });
+
+  it("POST /api/ai/review with mocked DeepSeek", async () => {
+    nock(DEEPSEEK)
+      .post("/chat/completions")
+      .reply(200, {
+        choices: [{ message: { content: JSON.stringify(sampleProject) } }],
+      });
+
+    const res = await request(app)
+      .post("/api/ai/review")
+      .send({
+        original_text: "Hello world full text",
+        project: sampleProject,
+        model: "deepseek-v4-pro",
+      })
+      .expect(200);
+
+    expect(res.body.project.title).toBe("Test");
+    expect(res.body.coverage.before).toBeTruthy();
+    expect(res.body.coverage.after).toBeTruthy();
+  });
+
   it("POST /api/ai/optimize with mocked DeepSeek", async () => {
     nock(DEEPSEEK)
       .post("/chat/completions")
@@ -117,7 +152,7 @@ describe("API integration", () => {
         fish_params: { format: "mp3" },
       })
       .expect(200);
-    expect(res.body.audio_path).toContain("audio.mp3");
+    expect(res.body.download_id).toBeTruthy();
   });
 
   it("POST /api/tts-msgpack instant_clone returns audio", async () => {
@@ -166,8 +201,7 @@ describe("API integration", () => {
     expect(res.body.tasks[0].audio_download_path).toMatch(/^segments\//);
 
     const segFile = path.join(
-      config.outputDir,
-      res.body.projectId,
+      studioProjectDir(res.body.projectId),
       res.body.tasks[0].audio_download_path
     );
     const segStat = await fs.stat(segFile);
@@ -220,7 +254,7 @@ describe("API integration", () => {
     expect(res.body.merged?.downloadId).toBe(res.body.projectId);
     expect(res.body.exports?.merged_mp3).toContain("merged.mp3");
 
-    const projectDir = path.join(config.outputDir, res.body.projectId);
+    const projectDir = studioProjectDir(res.body.projectId);
     const mergedStat = await fs.stat(path.join(projectDir, "merged.mp3"));
     expect(mergedStat.size).toBeGreaterThan(0);
     await fs.stat(path.join(projectDir, "project.json"));
@@ -273,7 +307,7 @@ describe("API integration", () => {
       })
       .expect(200);
 
-    const merged = path.join(config.outputDir, first.body.projectId, "merged.mp3");
+    const merged = path.join(studioProjectDir(first.body.projectId), "merged.mp3");
     const mergedStat = await fs.stat(merged);
     expect(mergedStat.size).toBeGreaterThan(0);
     expect(second.body.tasks).toHaveLength(1);
@@ -302,19 +336,47 @@ describe("API integration", () => {
     expect(res.body.download_id).toBeTruthy();
   });
 
-  it("POST /api/audio/merge produces merged file", async () => {
-    const audio1 = path.join(config.tempDir, "merge1.wav");
-    const audio2 = path.join(config.tempDir, "merge2.wav");
-    await fs.copyFile(fixtureWav, audio1);
-    await fs.copyFile(fixtureWav, audio2);
+  it("POST /api/audio/merge produces merged file from download_ids", async () => {
+    const wavBuffer = await fs.readFile(fixtureWav);
+    const { saveEphemeralAudio } = await import("../../services/audio-storage.js");
+    const first = await saveEphemeralAudio(wavBuffer, "wav");
+    const second = await saveEphemeralAudio(wavBuffer, "wav");
 
     const res = await request(app)
       .post("/api/audio/merge")
-      .send({ audio_paths: [audio1, audio2], output_format: "mp3" })
+      .send({ download_ids: [first.downloadId, second.downloadId], output_format: "mp3" })
       .expect(200);
 
-    const stat = await fs.stat(res.body.mergedPath);
-    expect(stat.size).toBeGreaterThan(0);
+    expect(res.body.download_id).toBeTruthy();
+    await request(app).get(`/api/download/${res.body.download_id}`).expect(200);
+  });
+
+  it("GET /api/download blocks access to reserved output namespaces", async () => {
+    const historyFile = path.join(config.outputDir, "history", "traversal-test.json");
+    await writeFileSafe(historyFile, JSON.stringify({ secret: true }));
+
+    await request(app).get("/api/download/history/traversal-test.json").expect(400);
+    await request(app)
+      .get("/api/download/notreal/%2e%2e/history/traversal-test.json")
+      .expect((res) => {
+        expect([400, 404]).toContain(res.status);
+      });
+  });
+
+  it("POST /api/tts with empty body returns 400", async () => {
+    const res = await request(app).post("/api/tts").send({}).expect(400);
+    expect(res.body.error).toBe("Validation error");
+    expect(res.body.details).toBeTruthy();
+  });
+
+  it("POST /api/audio/merge rejects arbitrary server paths", async () => {
+    const outside = path.join(config.outputDir, "history", "blocked.json");
+    await writeFileSafe(outside, "{}");
+
+    await request(app)
+      .post("/api/audio/merge")
+      .send({ audio_paths: [outside], output_format: "mp3" })
+      .expect(400);
   });
 
   it("POST /api/segments/generate instant_clone via uploaded file_id", async () => {
@@ -404,6 +466,70 @@ describe("API integration", () => {
     const stat = await fs.stat(zipPath);
     expect(stat.size).toBeGreaterThan(0);
     expect(res.body.manifest.files).toHaveLength(1);
+  });
+
+  it("POST /api/voices/create-from-sample creates clone from audition audio", async () => {
+    const downloadId = "audio_test_lock";
+    await writeFileSafe(outputPath(downloadId, "audio.mp3"), Buffer.from("fake-mp3-audio"));
+
+    nock(FISH)
+      .post("/model")
+      .reply(200, { _id: "clone-from-sample", title: "林师傅 · VoxWeaver", state: "training" });
+
+    const res = await request(app)
+      .post("/api/voices/create-from-sample")
+      .send({
+        download_id: downloadId,
+        title: "林师傅 · VoxWeaver",
+        transcript: "这是林师傅的试听台词。",
+        role_id: "role_woman",
+        role_name: "灰风衣女人",
+        voice_style: "mysterious, cool, female",
+        audition_download_id: downloadId,
+      })
+      .expect(200);
+
+    expect(res.body._id).toBe("clone-from-sample");
+    expect(res.body.state).toBe("training");
+
+    nock(FISH).get("/model/clone-from-sample").reply(200, { _id: "clone-from-sample", state: "training" });
+
+    const registry = await request(app).get("/api/voices/registry").expect(200);
+    expect(registry.body.items[0].model_id).toBe("clone-from-sample");
+    expect(registry.body.items[0].role_name).toBe("灰风衣女人");
+    expect(registry.body.items[0].voice_style).toBe("mysterious, cool, female");
+  });
+
+  it("DELETE /api/voices/registry/:id removes entry", async () => {
+    const downloadId = "audio_delete_registry";
+    await writeFileSafe(outputPath(downloadId, "audio.mp3"), Buffer.from("fake-mp3-audio"));
+
+    nock(FISH)
+      .post("/model")
+      .reply(200, { _id: "clone-delete-test", title: "Delete Me", state: "trained" });
+
+    const created = await request(app)
+      .post("/api/voices/create-from-sample")
+      .send({
+        download_id: downloadId,
+        title: "Delete Me",
+        transcript: "delete me",
+        role_id: "role_delete",
+        role_name: "待删除角色",
+      })
+      .expect(200);
+
+    const listed = await request(app).get("/api/voices/registry").expect(200);
+    const entry = listed.body.items.find(
+      (item: { role_id?: string }) => item.role_id === "role_delete"
+    );
+    expect(entry?.id).toBeTruthy();
+
+    await request(app).delete(`/api/voices/registry/${entry.id}`).expect(200);
+
+    const after = await request(app).get("/api/voices/registry").expect(200);
+    expect(after.body.items.some((item: { id: string }) => item.id === entry.id)).toBe(false);
+    expect(created.body._id).toBe("clone-delete-test");
   });
 
   it("GET /api/voices lists voices", async () => {

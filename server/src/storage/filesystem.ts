@@ -10,6 +10,11 @@ export async function ensureDirs(): Promise<void> {
     fs.mkdir(config.tempDir, { recursive: true }),
     fs.mkdir(path.join(config.outputDir, "history"), { recursive: true }),
     fs.mkdir(path.join(config.outputDir, "settings"), { recursive: true }),
+    fs.mkdir(path.join(config.outputDir, "voice-registry"), { recursive: true }),
+    fs.mkdir(path.join(config.outputDir, "upload-registry"), { recursive: true }),
+    fs.mkdir(path.join(config.tempDir, "ephemeral"), { recursive: true }),
+    fs.mkdir(path.join(config.tempDir, "studio"), { recursive: true }),
+    fs.mkdir(path.join(config.tempDir, "batch"), { recursive: true }),
   ]);
 }
 

@@ -1,5 +1,5 @@
-import type { AiOptimizedProject, AiSegment, MergePlanItem } from "./types.js";
-import type { SegmentGenerationTask } from "./types.js";
+import { applyRoleStyleToTts } from "./role-style.js";
+import type { AiOptimizedProject, AiSegment, MergePlanItem, SegmentGenerationTask } from "./types.js";
 
 export function sortSegments(segments: AiSegment[]): AiSegment[] {
   return [...segments].sort((a, b) => a.order - b.order);
@@ -83,11 +83,14 @@ export function buildSegmentGenerationTasks(
           label: "Default Fish Voice" as const,
         };
 
+      const role = project.roles.find((r) => r.role_id === segment.role_id);
+      const styledTtsText = applyRoleStyleToTts(segment.tts_text, role?.suggested_voice_style);
+
       const fishParams = {
         ...defaultFishParams,
-        ...(project.roles.find((r) => r.role_id === segment.role_id)?.default_fish_params ?? {}),
+        ...(role?.default_fish_params ?? {}),
         ...segment.fish_params,
-        text: segment.tts_text,
+        text: styledTtsText,
       };
 
       return {
@@ -95,7 +98,7 @@ export function buildSegmentGenerationTasks(
         mode,
         segment_id: segment.segment_id,
         role_id: segment.role_id,
-        tts_text: segment.tts_text,
+        tts_text: styledTtsText,
         voice_binding: roleBinding,
         fish_params: fishParams,
         status: "pending" as const,

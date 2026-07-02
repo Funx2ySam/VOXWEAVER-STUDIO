@@ -1,13 +1,52 @@
+# Dependencies
 node_modules/
+
+# Build output
 dist/
+client/dist/
+shared/dist/
+
+# Environment & secrets (never commit)
 .env
-.env.local
+.env.*
+!.env.example
+
+# Local runtime data
 outputs/*
 !outputs/.gitkeep
 uploads/*
 !uploads/.gitkeep
 temp/*
 !temp/.gitkeep
+
+# Logs & diagnostics
 *.log
-.DS_Store
+npm-debug.log*
+pnpm-debug.log*
+package-lock.json
 coverage/
+.vitest/
+test-results/
+playwright-report/
+
+# Tooling caches
+.vite/
+.cache/
+.turbo/
+*.tsbuildinfo
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Optional local overrides
+*.local
+.env.local
+.env.*.local
+
+# Private prompts & local notes (never commit)
+VoxWeaver Studio提示词.md
+历史对话.md

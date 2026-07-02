@@ -77,6 +77,54 @@ button {
   padding: 1.5rem 2rem 3rem;
 }
 
+.main-header {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.lang-switcher {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+}
+
+.lang-switcher-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+
+.lang-switcher-btn.active,
+.lang-switcher-btn:hover {
+  background: #eff6ff;
+  color: var(--primary);
+}
+
+.inline-status {
+  font-size: 0.85rem;
+  font-weight: normal;
+}
+
+.nested-details {
+  margin-top: 0.75rem;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.nested-details > .collapsible-summary {
+  padding: 0.5rem 0;
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -201,6 +249,133 @@ button {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.75rem;
+}
+
+.actions.compact {
+  margin-top: 0.35rem;
+}
+
+.role-voice-audition {
+  min-width: 280px;
+}
+
+.role-voice-meta {
+  margin-bottom: 0.35rem;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: var(--muted);
+}
+
+.badge-ok {
+  background: #dcfce7;
+  color: var(--success);
+}
+
+.compact-field textarea {
+  min-height: 3.2rem;
+  font-size: 0.85rem;
+}
+
+.role-voice-player {
+  width: 100%;
+  margin-top: 0.35rem;
+}
+
+.btn.linkish {
+  background: none;
+  border: none;
+  color: var(--primary);
+  padding: 0.25rem 0;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.small {
+  font-size: 0.8rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.nested-card {
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: #f8fafc;
+}
+
+.nested-card h4 {
+  margin: 0 0 0.35rem;
+}
+
+.review-warnings {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.voice-preview-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 220px;
+}
+
+.inline-field {
+  margin-top: 0.75rem;
+  max-width: 360px;
+}
+
+.inline-field select {
+  width: 100%;
+}
+
+.collapsible-panel {
+  padding: 0;
+}
+
+.collapsible-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.collapsible-summary::-webkit-details-marker {
+  display: none;
+}
+
+.collapsible-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.collapsible-hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.collapsible-panel[open] .collapsible-hint {
+  color: var(--primary);
+}
+
+.collapsible-panel[open] .collapsible-hint::after {
+  content: " · 点击收起";
+}
+
+.collapsible-body {
+  padding: 0 1.25rem 1.25rem;
+  border-top: 1px solid var(--border);
 }
 
 @media (max-width: 900px) {

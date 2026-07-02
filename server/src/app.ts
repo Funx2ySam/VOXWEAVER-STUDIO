@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import path from "node:path";
+import { ZodError } from "zod";
 import { config } from "./config.js";
 import { AppError } from "./utils/errors.js";
 import { aiRouter } from "./routes/ai.js";
@@ -46,6 +47,12 @@ export function createApp() {
   });
 
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    if (err instanceof ZodError) {
+      return res.status(400).json({
+        error: "Validation error",
+        details: err.flatten(),
+      });
+    }
     if (err instanceof AppError) {
       return res.status(err.statusCode).json({
         error: err.message,
@@ -54,7 +61,7 @@ export function createApp() {
     }
     console.error(err);
     res.status(500).json({
-      error: err instanceof Error ? err.message : "Internal server error",
+      error: "Internal server error",
     });
   });
 

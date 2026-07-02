@@ -12,7 +12,7 @@
     "test:integration": "vitest run src/__tests__/integration"
   },
   "dependencies": {
-    "@voxweaver/shared": "*",
+    "@voxweaver/shared": "workspace:*",
     "archiver": "^7.0.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

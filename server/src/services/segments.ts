@@ -13,7 +13,8 @@ import {
 } from "@voxweaver/shared";
 import { config } from "../config.js";
 import { mapWithConcurrency } from "../utils/concurrency.js";
-import { newId, outputPath, writeFileSafe } from "../storage/filesystem.js";
+import { studioProjectDir } from "./audio-storage.js";
+import { newId, writeFileSafe } from "../storage/filesystem.js";
 import { mergeAudioFiles } from "./ffmpeg.js";
 import { loadInstantCloneReferences, synthesizeTTS } from "./fish.js";
 
@@ -62,7 +63,7 @@ export async function generateSegments(params: {
   exports?: StudioExports;
 }> {
   const projectId = params.project_id ?? newId("studio");
-  const projectDir = outputPath(projectId);
+  const projectDir = studioProjectDir(projectId);
   const segmentDir = path.join(projectDir, "segments");
   await fsPromises.mkdir(segmentDir, { recursive: true });
 
@@ -85,7 +86,8 @@ export async function generateSegments(params: {
         task.tts_text,
         task.voice_binding,
         task.fish_params,
-        references
+        references,
+        { persist: false }
       );
       const order = params.project.segments.find((s) => s.segment_id === task.segment_id)?.order ?? 0;
       const ext = task.fish_params.format ?? "mp3";

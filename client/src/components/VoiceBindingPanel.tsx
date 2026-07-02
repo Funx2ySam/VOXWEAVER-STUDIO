@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { VoiceBinding } from "@voxweaver/shared";
+import { useI18n } from "../i18n";
 import type { InstantCloneInput } from "../utils/tts";
 import { uploadReferenceAudio } from "../utils/tts";
 
@@ -20,6 +21,7 @@ export function VoiceBindingPanel({
   apiMode = "upload-first",
   onMsgpackInput,
 }: Props) {
+  const { t } = useI18n();
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [msgpackFiles, setMsgpackFiles] = useState<File[]>([]);
@@ -68,31 +70,31 @@ export function VoiceBindingPanel({
 
   return (
     <div className={wrapperClass}>
-      {!compact && <h3>Voice Binding</h3>}
+      {!compact && <h3>{t("voiceBinding.title")}</h3>}
       <div className="field">
-        <label>Type</label>
+        <label>{t("common.type")}</label>
         <select
           value={binding.type}
           onChange={(e) => {
             const type = e.target.value;
             setMsgpackFiles([]);
             setMsgpackTranscripts([]);
-            if (type === "default") onChange({ type: "default", label: "Default Fish Voice" });
+            if (type === "default") onChange({ type: "default", label: t("common.defaultFishVoice") });
             if (type === "reference_id") onChange({ type: "reference_id", reference_id: "" });
             if (type === "instant_clone") onChange({ type: "instant_clone", references: [] });
             if (type === "persistent_clone")
               onChange({ type: "persistent_clone", model_id: "", title: "", state: "created" });
           }}
         >
-          <option value="default">Default voice</option>
-          <option value="reference_id">reference_id</option>
-          <option value="instant_clone">Instant clone</option>
-          <option value="persistent_clone">Persistent clone</option>
+          <option value="default">{t("voiceBinding.defaultVoice")}</option>
+          <option value="reference_id">{t("voiceBinding.referenceId")}</option>
+          <option value="instant_clone">{t("voiceBinding.instantClone")}</option>
+          <option value="persistent_clone">{t("voiceBinding.persistentClone")}</option>
         </select>
       </div>
       {binding.type === "reference_id" && (
         <div className="field">
-          <label>reference_id</label>
+          <label>{t("voiceBinding.referenceId")}</label>
           <input
             value={binding.reference_id}
             onChange={(e) => onChange({ ...binding, reference_id: e.target.value })}
@@ -102,18 +104,18 @@ export function VoiceBindingPanel({
       {binding.type === "persistent_clone" && (
         <>
           <div className="field">
-            <label>Model ID</label>
+            <label>{t("common.modelId")}</label>
             <input
               value={binding.model_id}
               onChange={(e) => onChange({ ...binding, model_id: e.target.value })}
             />
           </div>
           <div className="field">
-            <label>Title</label>
+            <label>{t("common.title")}</label>
             <input value={binding.title} onChange={(e) => onChange({ ...binding, title: e.target.value })} />
           </div>
           <div className="field">
-            <label>State</label>
+            <label>{t("common.state")}</label>
             <select
               value={binding.state}
               onChange={(e) =>
@@ -136,15 +138,15 @@ export function VoiceBindingPanel({
           {apiMode === "direct" && (
             <>
               <div className="field">
-                <label>Direct MessagePack clone (send at generate)</label>
+                <label>{t("voiceBinding.directMsgpack")}</label>
                 <input type="file" accept="audio/*" multiple onChange={(e) => handleMsgpackSelect(e.target.files)} />
               </div>
               {msgpackFiles.map((file, idx) => (
                 <div key={file.name} className="field">
-                  <label>Transcript — {file.name}</label>
+                  <label>{t("voiceBinding.transcriptForSample", { name: file.name })}</label>
                   <input
                     value={msgpackTranscripts[idx] ?? ""}
-                    placeholder="Accurate transcript for MessagePack request"
+                    placeholder={t("voiceBinding.transcriptPlaceholder")}
                     onChange={(e) => updateMsgpackTranscript(idx, e.target.value)}
                   />
                 </div>
@@ -152,15 +154,17 @@ export function VoiceBindingPanel({
             </>
           )}
           <div className="field">
-            <label>{apiMode === "direct" ? "Or pre-upload references" : "Upload reference audio"}</label>
+            <label>
+              {apiMode === "direct" ? t("voiceBinding.orPreUpload") : t("voiceBinding.uploadReference")}
+            </label>
             <input type="file" accept="audio/*" multiple onChange={(e) => handleServerUpload(e.target.files)} />
           </div>
           {binding.references.map((ref, idx) => (
             <div key={ref.file_id} className="field">
-              <label>Transcript — {ref.filename}</label>
+              <label>{t("voiceBinding.transcriptForSample", { name: ref.filename })}</label>
               <input
                 value={ref.transcript}
-                placeholder="Accurate transcript for this sample"
+                placeholder={t("voiceBinding.transcriptPlaceholderSample")}
                 onChange={(e) => {
                   const refs = [...binding.references];
                   refs[idx] = { ...ref, transcript: e.target.value };
@@ -169,7 +173,7 @@ export function VoiceBindingPanel({
               />
             </div>
           ))}
-          {uploading && <p className="status">Uploading reference audio...</p>}
+          {uploading && <p className="status">{t("voiceBinding.uploading")}</p>}
           {uploadError && <p className="status error">{uploadError}</p>}
         </>
       )}

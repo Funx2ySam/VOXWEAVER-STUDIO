@@ -47,7 +47,7 @@ export function getModeUserPrompt(mode: AiOptimizeMode, text: string, customProm
       "Add appropriate Fish S2 square-bracket emotion and tone cues for expressive delivery.",
     narration: "Optimize as professional narration suitable for audiobooks or documentaries.",
     multi_role:
-      "Split into narrator and character roles with stable role_id values and natural dialogue segments.",
+      "Split into narrator and character roles with stable role_id values and natural dialogue segments. For each role, set suggested_voice_style with gender and delivery cues (e.g. mysterious, cool, female). Prefix each segment tts_text with the role style in Fish S2 square brackets, e.g. [mysterious, cool, female]台词内容.",
   };
 
   if (mode === "custom" && customPrompt) {

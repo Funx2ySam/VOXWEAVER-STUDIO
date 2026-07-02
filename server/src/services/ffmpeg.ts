@@ -4,7 +4,9 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { config } from "../config.js";
 import { AppError } from "../utils/errors.js";
-import { newId, outputPath, writeFileSafe } from "../storage/filesystem.js";
+import { assertTrustedAudioPath } from "../utils/path-security.js";
+import { newId, writeFileSafe } from "../storage/filesystem.js";
+import { saveEphemeralAudio } from "./audio-storage.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -53,8 +55,9 @@ export async function mergeAudioFiles(params: {
   const concatList: string[] = [];
 
   for (const audioPath of audio_paths) {
-    concatList.push(audioPath);
-    const pauseMs = pauseMap.get(audioPath);
+    const trustedPath = assertTrustedAudioPath(audioPath);
+    concatList.push(trustedPath);
+    const pauseMs = pauseMap.get(audioPath) ?? pauseMap.get(trustedPath);
     if (pauseMs && pauseMs > 0) {
       concatList.push(await generateSilenceFile(pauseMs));
     }
@@ -64,9 +67,7 @@ export async function mergeAudioFiles(params: {
   const listContent = concatList.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n");
   await writeFileSafe(listFile, listContent);
 
-  const downloadId = newId("merged");
-  const mergedPath = outputPath(downloadId, `merged.${output_format}`);
-  await fs.mkdir(path.dirname(mergedPath), { recursive: true });
+  const tempMerged = path.join(config.tempDir, `${newId("concat")}-merged.${output_format}`);
 
   await execFileAsync("ffmpeg", [
     "-y",
@@ -80,8 +81,12 @@ export async function mergeAudioFiles(params: {
     "44100",
     "-ac",
     "1",
-    mergedPath,
+    tempMerged,
   ]);
 
-  return { mergedPath, downloadId };
+  const mergedBuffer = await fs.readFile(tempMerged);
+  await fs.unlink(tempMerged).catch(() => undefined);
+
+  const { downloadId, savedPath } = await saveEphemeralAudio(mergedBuffer, output_format);
+  return { mergedPath: savedPath, downloadId };
 }

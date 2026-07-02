@@ -1,7 +1,10 @@
 import { Router } from "express";
 import multer from "multer";
+import { z } from "zod";
+import { applyRoleStyleToTts } from "@voxweaver/shared";
 import { config } from "../config.js";
 import {
+  createVoiceFromSample,
   createVoiceModel,
   deleteVoiceModel,
   getVoice,
@@ -9,6 +12,11 @@ import {
   synthesizeTTS,
   updateVoiceModel,
 } from "../services/fish.js";
+import {
+  deleteVoiceRegistryEntry,
+  listVoiceRegistry,
+  saveVoiceRegistryEntry,
+} from "../services/voice-registry.js";
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -19,6 +27,29 @@ const upload = multer({
 });
 
 export const voicesRouter = Router();
+
+voicesRouter.get("/registry", async (req, res, next) => {
+  try {
+    const enrich = req.query.enrich === "true";
+    const items = await listVoiceRegistry(enrich);
+    res.json({ items });
+  } catch (error) {
+    next(error);
+  }
+});
+
+voicesRouter.delete("/registry/:entryId", async (req, res, next) => {
+  try {
+    const ok = await deleteVoiceRegistryEntry(req.params.entryId);
+    if (!ok) {
+      res.status(404).json({ ok: false, error: "registry_entry_not_found" });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
 
 voicesRouter.get("/", async (req, res, next) => {
   try {
@@ -33,10 +64,35 @@ voicesRouter.get("/", async (req, res, next) => {
   }
 });
 
-voicesRouter.get("/:id", async (req, res, next) => {
+const createFromSampleSchema = z.object({
+  download_id: z.string().min(1),
+  title: z.string().min(1),
+  transcript: z.string().min(1),
+  description: z.string().optional(),
+  role_id: z.string().optional(),
+  role_name: z.string().optional(),
+  voice_style: z.string().optional(),
+  audition_download_id: z.string().optional(),
+});
+
+voicesRouter.post("/create-from-sample", async (req, res, next) => {
   try {
-    const voice = await getVoice(req.params.id);
-    res.json(voice);
+    const body = createFromSampleSchema.parse(req.body);
+    const result = (await createVoiceFromSample(body)) as { _id?: string; state?: string; title?: string };
+    if (result._id) {
+      await saveVoiceRegistryEntry({
+        model_id: result._id,
+        title: body.title,
+        role_id: body.role_id,
+        role_name: body.role_name,
+        voice_style: body.voice_style,
+        sample_text: body.transcript,
+        audition_download_id: body.audition_download_id ?? body.download_id,
+        source: body.role_id ? "studio_lock" : "manual_upload",
+        state: result.state,
+      });
+    }
+    res.json(result);
   } catch (error) {
     next(error);
   }
@@ -77,8 +133,26 @@ voicesRouter.post("/create", upload.array("voices[]"), async (req, res, next) =>
     }
     tags.forEach((t: string) => form.append("tags", t));
 
-    const result = await createVoiceModel(form);
+    const result = (await createVoiceModel(form)) as { _id?: string; state?: string; title?: string };
+    if (result._id) {
+      await saveVoiceRegistryEntry({
+        model_id: result._id,
+        title: String(req.body.title ?? result.title ?? "VoxWeaver Clone"),
+        sample_text: texts[0],
+        source: "manual_upload",
+        state: result.state,
+      });
+    }
     res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+voicesRouter.get("/:id", async (req, res, next) => {
+  try {
+    const voice = await getVoice(req.params.id);
+    res.json(voice);
   } catch (error) {
     next(error);
   }
@@ -102,14 +176,25 @@ voicesRouter.delete("/:id", async (req, res, next) => {
   }
 });
 
+const previewSchema = z.object({
+  text: z.string().optional(),
+  voice_style: z.string().optional(),
+});
+
 voicesRouter.post("/:id/preview", async (req, res, next) => {
   try {
-    const text = String(req.body.text ?? "Hello from VoxWeaver Studio.");
-    const result = await synthesizeTTS(text, {
-      type: "reference_id",
-      reference_id: req.params.id,
-    }, { text, format: "mp3" });
-    res.json({ download_id: result.downloadId, audio_path: result.savedPath });
+    const body = previewSchema.parse(req.body ?? {});
+    const rawText = body.text ?? "Hello from VoxWeaver Studio.";
+    const styledText = applyRoleStyleToTts(rawText, body.voice_style);
+    const result = await synthesizeTTS(
+      styledText,
+      {
+        type: "reference_id",
+        reference_id: req.params.id,
+      },
+      { text: styledText, format: "mp3" }
+    );
+    res.json({ download_id: result.downloadId, audio_path: result.savedPath, tts_text: styledText });
   } catch (error) {
     next(error);
   }

@@ -1,9 +1,10 @@
 import { useCallback, useState } from "react";
 import type { VoiceBinding } from "@voxweaver/shared";
+import { getT } from "../i18n";
 import { applyMsgpackInput } from "./instant-clone-contract.js";
 import type { InstantCloneInput } from "../utils/tts";
 
-const defaultBinding: VoiceBinding = { type: "default", label: "Default Fish Voice" };
+const defaultBinding: VoiceBinding = { type: "default", label: getT("common.defaultFishVoice") };
 
 export function useVoiceBindingState(_scope: string) {
   const [binding, setBinding] = useState<VoiceBinding>(defaultBinding);
@@ -22,7 +23,7 @@ export function useVoiceBindingState(_scope: string) {
     if (binding.type === "instant_clone") {
       const refs = binding.references ?? [];
       if (!refs.length || !refs.every((r) => r.file_id)) {
-        throw new Error("Upload reference audio files before generating (server file_id required).");
+        throw new Error(getT("voiceBinding.uploadRefRequired"));
       }
     }
     return binding;

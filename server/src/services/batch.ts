@@ -6,7 +6,8 @@ import type { BatchFileJob, FishTTSParams, VoiceBinding } from "@voxweaver/share
 import { buildBatchZipEntries } from "@voxweaver/shared";
 import { config } from "../config.js";
 import { mapWithConcurrency } from "../utils/concurrency.js";
-import { newId, outputPath, writeFileSafe } from "../storage/filesystem.js";
+import { batchDir } from "./audio-storage.js";
+import { newId, writeFileSafe } from "../storage/filesystem.js";
 import { loadInstantCloneReferences, synthesizeTTS } from "./fish.js";
 
 export async function generateBatchZip(params: {
@@ -17,11 +18,11 @@ export async function generateBatchZip(params: {
 }): Promise<{ zipPath: string; downloadId: string; manifest: Record<string, unknown> }> {
   const { jobs, global_voice_binding, per_file_voice_bindings, fish_params } = params;
   const batchId = newId("batch");
-  const batchDir = outputPath(batchId);
-  await mkdir(batchDir, { recursive: true });
+  const workDir = batchDir(batchId);
+  await mkdir(workDir, { recursive: true });
   const updatedJobs: BatchFileJob[] = [];
 
-  const results = await mapWithConcurrency(jobs, config.maxParallelTts, async (job) => {
+  const results = await mapWithConcurrency(jobs, config.maxParallelTts, async (job, index) => {
     const updated = { ...job };
     try {
       const binding =
@@ -36,9 +37,19 @@ export async function generateBatchZip(params: {
 
       const references =
         binding.type === "instant_clone" ? await loadInstantCloneReferences(binding) : undefined;
-      const result = await synthesizeTTS(text, binding, { ...fish_params, text }, references);
+      const result = await synthesizeTTS(
+        text,
+        binding,
+        { ...fish_params, text },
+        references,
+        { persist: false }
+      );
+      const fileIndex = String(index + 1).padStart(3, "0");
+      const audioPath = path.join(workDir, `file-${fileIndex}`, `audio.${fish_params.format ?? "mp3"}`);
+      await mkdir(path.dirname(audioPath), { recursive: true });
+      await writeFileSafe(audioPath, result.audio);
       updated.tts_status = "success";
-      updated.audio_path = result.savedPath;
+      updated.audio_path = audioPath;
     } catch (error) {
       updated.tts_status = "failed";
       updated.error = error instanceof Error ? error.message : String(error);
@@ -62,7 +73,7 @@ export async function generateBatchZip(params: {
     })),
   };
 
-  const zipPath = path.join(batchDir, "batch-output.zip");
+  const zipPath = path.join(workDir, "batch-output.zip");
   await new Promise<void>((resolve, reject) => {
     const output = fs.createWriteStream(zipPath);
     const archive = archiver("zip", { zlib: { level: 9 } });
@@ -87,7 +98,7 @@ export async function generateBatchZip(params: {
     archive.finalize();
   });
 
-  await writeFileSafe(path.join(batchDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+  await writeFileSafe(path.join(workDir, "manifest.json"), JSON.stringify(manifest, null, 2));
 
   return { zipPath, downloadId: batchId, manifest };
 }

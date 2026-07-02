@@ -2,18 +2,14 @@
   "name": "voxweaver-studio",
   "version": "1.0.0",
   "private": true,
-  "workspaces": [
-    "shared",
-    "server",
-    "client"
-  ],
+  "packageManager": "pnpm@11.9.0",
   "scripts": {
-    "dev": "concurrently \"npm run dev -w server\" \"npm run dev -w client\"",
-    "build": "npm run build -w shared && npm run build -w server && npm run build -w client",
-    "start": "npm run start -w server",
-    "test": "npm run test -w shared && npm run test -w server && npm run test -w client",
-    "test:unit": "npm run test:unit -w shared && npm run test:unit -w server && npm run test -w client",
-    "test:integration": "npm run test:integration -w server"
+    "dev": "concurrently \"pnpm -F @voxweaver/server dev\" \"pnpm -F @voxweaver/client dev\"",
+    "build": "pnpm -F @voxweaver/shared build && pnpm -F @voxweaver/server build && pnpm -F @voxweaver/client build",
+    "start": "pnpm -F @voxweaver/server start",
+    "test": "pnpm -F @voxweaver/shared test && pnpm -F @voxweaver/server test && pnpm -F @voxweaver/client test",
+    "test:unit": "pnpm -F @voxweaver/shared test:unit && pnpm -F @voxweaver/server test:unit && pnpm -F @voxweaver/client test",
+    "test:integration": "pnpm -F @voxweaver/server test:integration"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

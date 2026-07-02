@@ -126,6 +126,20 @@ export type BatchFileJob = {
   error?: string;
 };
 
+export type VoiceRegistryEntry = {
+  id: string;
+  model_id: string;
+  title: string;
+  role_id?: string;
+  role_name?: string;
+  voice_style?: string;
+  sample_text?: string;
+  audition_download_id?: string;
+  source: "studio_lock" | "manual_upload";
+  state?: string;
+  created_at: string;
+};
+
 export type HistoryItem = {
   id: string;
   created_at: string;

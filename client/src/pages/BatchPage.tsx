@@ -4,9 +4,13 @@ import { defaultFishParams } from "@voxweaver/shared";
 import { FishParamsPanel } from "../components/FishParamsPanel";
 import { VoiceBindingPanel } from "../components/VoiceBindingPanel";
 import { useVoiceBindingState } from "../hooks/useVoiceBindingState";
+import { TrackedDownloadLink } from "../components/TrackedDownloadLink";
+import { useI18n } from "../i18n";
+import { usePendingAudioStore } from "../stores/pending-audio";
 import { apiFetch, downloadUrl } from "../utils/api";
 
 export function BatchPage() {
+  const { t } = useI18n();
   const globalVoice = useVoiceBindingState("batch-global");
   const [jobs, setJobs] = useState<BatchFileJob[]>([]);
   const [perFileBindings, setPerFileBindings] = useState<Record<string, VoiceBinding>>({});
@@ -18,7 +22,7 @@ export function BatchPage() {
 
   const uploadFiles = async (files: FileList | null) => {
     if (!files?.length) return;
-    setLoading("Optimizing files...");
+    setLoading(t("batch.loadingOptimize"));
     setError("");
     const form = new FormData();
     Array.from(files).forEach((f) => form.append("files", f));
@@ -69,14 +73,14 @@ export function BatchPage() {
     if (b.type === "instant_clone") {
       const refs = b.references ?? [];
       if (!refs.length || !refs.every((r) => r.file_id)) {
-        throw new Error(`Upload reference audio for file ${fileId} before batch generate.`);
+        throw new Error(t("batch.uploadRefError", { fileId }));
       }
     }
     return b;
   };
 
   const generateBatch = async () => {
-    setLoading("Generating batch...");
+    setLoading(t("batch.loadingGenerate"));
     setError("");
     try {
       const perFile: Record<string, VoiceBinding> = {};
@@ -98,6 +102,7 @@ export function BatchPage() {
         }),
       });
       setZipId(result.download_id);
+      usePendingAudioStore.getState().register(result.download_id, t("batch.downloadZip"));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -105,12 +110,14 @@ export function BatchPage() {
     }
   };
 
+  const defaultBinding: VoiceBinding = { type: "default", label: t("common.defaultFishVoice") };
+
   return (
     <div>
-      <h2>Batch TXT Generation</h2>
+      <h2>{t("batch.title")}</h2>
       <div className="card">
         <div className="field">
-          <label>Upload multiple .txt files</label>
+          <label>{t("batch.uploadMultiple")}</label>
           <input type="file" accept=".txt" multiple onChange={(e) => uploadFiles(e.target.files)} />
         </div>
         <VoiceBindingPanel
@@ -121,12 +128,19 @@ export function BatchPage() {
         <FishParamsPanel params={fishParams} onChange={setFishParams} />
         <div className="actions">
           <button type="button" className="btn" onClick={generateBatch} disabled={!jobs.length || !!loading}>
-            Batch generate & ZIP
+            {t("batch.generateZip")}
           </button>
           {zipId && (
-            <a className="btn secondary" href={downloadUrl(zipId, "batch-output.zip")}>
-              Download ZIP
-            </a>
+            <>
+              <p className="status muted small">{t("pendingAudio.ephemeralHint")}</p>
+              <TrackedDownloadLink
+                audioKey={zipId}
+                className="btn secondary"
+                href={downloadUrl(zipId, "batch-output.zip")}
+              >
+                {t("batch.downloadZip")}
+              </TrackedDownloadLink>
+            </>
           )}
         </div>
       </div>
@@ -135,7 +149,7 @@ export function BatchPage() {
         <div key={job.file_id} className="card">
           <h3>{job.filename}</h3>
           <p className="status">
-            AI: {job.ai_status} · TTS: {job.tts_status}
+            {t("batch.aiTtsStatus", { ai: job.ai_status, tts: job.tts_status })}
           </p>
           {job.error && <p className="status error">{job.error}</p>}
           <div className="field">
@@ -147,13 +161,13 @@ export function BatchPage() {
                   setUseGlobalBinding((prev) => ({ ...prev, [job.file_id]: e.target.checked }))
                 }
               />{" "}
-              Use global voice binding
+              {t("batch.useGlobalBinding")}
             </label>
           </div>
           {!(useGlobalBinding[job.file_id] ?? true) && (
             <VoiceBindingPanel
               apiMode="upload-first"
-              binding={perFileBindings[job.file_id] ?? { type: "default", label: "Default Fish Voice" }}
+              binding={perFileBindings[job.file_id] ?? defaultBinding}
               onChange={(b) => setPerFileBindings((prev) => ({ ...prev, [job.file_id]: b }))}
             />
           )}
@@ -170,7 +184,7 @@ export function BatchPage() {
                 a.click();
               }}
             >
-              Download original
+              {t("batch.downloadOriginal")}
             </button>
           </div>
         </div>

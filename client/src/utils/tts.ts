@@ -1,4 +1,5 @@
 import type { FishTTSRequest, VoiceBinding } from "@voxweaver/shared";
+import { getT } from "../i18n";
 import { apiFetch } from "./api";
 
 export type InstantCloneInput = {
@@ -26,7 +27,7 @@ export async function synthesizeViaApi(
       });
     }
     if (!instantClone?.files.length) {
-      throw new Error("Upload reference audio files for instant clone");
+      throw new Error(getT("voiceBinding.instantCloneRequired"));
     }
     const form = new FormData();
     form.append("text", text);
