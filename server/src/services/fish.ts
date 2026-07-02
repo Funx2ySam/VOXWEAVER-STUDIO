@@ -81,6 +81,36 @@ export async function synthesizeTTS(
   return { audio, savedPath, downloadId };
 }
 
+export async function loadInstantCloneReferences(
+  binding: VoiceBinding & { type: "instant_clone" }
+): Promise<FishReferenceAudio[]> {
+  const refs: FishReferenceAudio[] = [];
+  for (const ref of binding.references) {
+    const direct = path.join(config.uploadDir, ref.file_id);
+    let filePath = direct;
+    if (!(await fileExists(direct))) {
+      const entries = await fs.readdir(config.uploadDir);
+      const match = entries.find((e) => e === ref.file_id || e.endsWith(ref.filename) || e.includes(ref.file_id));
+      if (!match) {
+        throw new AppError(`Reference audio not found for file_id: ${ref.file_id}`, 400);
+      }
+      filePath = path.join(config.uploadDir, match);
+    }
+    const audio = await fs.readFile(filePath);
+    refs.push({ audio, text: ref.transcript });
+  }
+  return refs;
+}
+
+async function fileExists(p: string): Promise<boolean> {
+  try {
+    await fs.access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function loadReferenceAudio(
   filePaths: string[],
   transcripts: string[]

@@ -30,6 +30,39 @@ export function buildMergePlan(
   return plan;
 }
 
+export function buildPausesFromMergePlan(
+  plan: MergePlanItem[]
+): { after_audio_path: string; pause_ms: number }[] {
+  const pauses: { after_audio_path: string; pause_ms: number }[] = [];
+  for (let i = 0; i < plan.length; i++) {
+    const item = plan[i];
+    if (item.type !== "silence") continue;
+    for (let j = i - 1; j >= 0; j--) {
+      const prev = plan[j];
+      if (prev.type === "audio") {
+        pauses.push({ after_audio_path: prev.path, pause_ms: item.pause_ms });
+        break;
+      }
+    }
+  }
+  return pauses;
+}
+
+export function buildSegmentsCsv(segments: AiSegment[]): string {
+  const header = "order,segment_id,role_id,role_name,tts_text,pause_after_ms";
+  const rows = sortSegments(segments).map(
+    (s) =>
+      `${s.order},${s.segment_id},${s.role_id},${JSON.stringify(s.role_name)},${JSON.stringify(s.tts_text)},${s.pause_after_ms ?? 0}`
+  );
+  return [header, ...rows].join("\n");
+}
+
+export function buildOptimizedScript(segments: AiSegment[]): string {
+  return sortSegments(segments)
+    .map((s) => `[${s.role_name}] ${s.tts_text}`)
+    .join("\n\n");
+}
+
 export function buildSegmentGenerationTasks(
   project: AiOptimizedProject,
   roleVoiceBindings: Record<string, import("./types.js").VoiceBinding>,

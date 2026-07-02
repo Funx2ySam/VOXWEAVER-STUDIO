@@ -12,6 +12,7 @@ import { voicesRouter } from "./routes/voices.js";
 import { historyRouter } from "./routes/history.js";
 import { settingsRouter } from "./routes/settings.js";
 import { downloadRouter } from "./routes/download.js";
+import { uploadsRouter } from "./routes/uploads.js";
 
 export function createApp() {
   const app = express();
@@ -33,6 +34,7 @@ export function createApp() {
   app.use("/api/history", historyRouter);
   app.use("/api/settings", settingsRouter);
   app.use("/api/download", downloadRouter);
+  app.use("/api/uploads", uploadsRouter);
 
   const clientDist = path.join(config.rootDir, "client", "dist");
   app.use(express.static(clientDist));

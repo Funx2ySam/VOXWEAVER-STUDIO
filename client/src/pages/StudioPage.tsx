@@ -6,6 +6,19 @@ import { VoiceBindingPanel } from "../components/VoiceBindingPanel";
 import { useSettingsStore } from "../stores/settings";
 import { apiFetch, downloadUrl } from "../utils/api";
 
+type StudioGenerateResult = {
+  tasks: unknown[];
+  merged?: { mergedPath: string; downloadId: string };
+  projectId: string;
+  exports?: {
+    project_json: string;
+    optimized_script: string;
+    segments_csv: string;
+    merged_mp3: string;
+    all_segments_zip: string;
+  };
+};
+
 export function StudioPage() {
   const { deepseekModel } = useSettingsStore();
   const [text, setText] = useState("");
@@ -14,8 +27,8 @@ export function StudioPage() {
   const [fishParams, setFishParams] = useState<FishTTSRequest>({ ...defaultFishParams, text: "" });
   const [previewTasks, setPreviewTasks] = useState<unknown[]>([]);
   const [finalTasks, setFinalTasks] = useState<unknown[]>([]);
-  const [mergedId, setMergedId] = useState<string | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
+  const [exportsReady, setExportsReady] = useState(false);
   const [loading, setLoading] = useState("");
   const [error, setError] = useState("");
 
@@ -46,11 +59,7 @@ export function StudioPage() {
     setLoading(`${mode} generation...`);
     setError("");
     try {
-      const result = await apiFetch<{
-        tasks: unknown[];
-        merged?: { downloadId: string };
-        projectId: string;
-      }>("/segments/generate", {
+      const result = await apiFetch<StudioGenerateResult>("/segments/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -62,9 +71,11 @@ export function StudioPage() {
         }),
       });
       if (mode === "preview") setPreviewTasks(result.tasks);
-      else setFinalTasks(result.tasks);
+      else {
+        setFinalTasks(result.tasks);
+        setExportsReady(!!result.exports);
+      }
       setProjectId(result.projectId);
-      if (result.merged) setMergedId(result.projectId);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -116,6 +127,7 @@ export function StudioPage() {
                     <td>{role.suggested_voice_style}</td>
                     <td>
                       <VoiceBindingPanel
+                        compact
                         binding={roleBindings[role.role_id] ?? { type: "default", label: "Default Fish Voice" }}
                         onChange={(b) => setRoleBindings((prev) => ({ ...prev, [role.role_id]: b }))}
                       />
@@ -187,17 +199,28 @@ export function StudioPage() {
           <h3>Generation queues</h3>
           <p>Preview tasks: {previewTasks.length}</p>
           <p>Final tasks: {finalTasks.length}</p>
-          <pre className="mono">{JSON.stringify({ previewTasks, finalTasks }, null, 2)}</pre>
         </div>
       )}
 
-      {mergedId && projectId && (
+      {projectId && exportsReady && (
         <div className="card">
-          <h3>Merged output</h3>
+          <h3>Merged output & exports</h3>
           <audio controls src={downloadUrl(projectId, "merged.mp3")} />
           <div className="actions">
             <a className="btn" href={downloadUrl(projectId, "merged.mp3")}>
-              Download merged.mp3
+              merged.mp3
+            </a>
+            <a className="btn secondary" href={downloadUrl(projectId, "project.json")}>
+              project.json
+            </a>
+            <a className="btn secondary" href={downloadUrl(projectId, "optimized-script.txt")}>
+              optimized-script.txt
+            </a>
+            <a className="btn secondary" href={downloadUrl(projectId, "segments.csv")}>
+              segments.csv
+            </a>
+            <a className="btn secondary" href={downloadUrl(projectId, "all-segments.zip")}>
+              all-segments.zip
             </a>
           </div>
         </div>

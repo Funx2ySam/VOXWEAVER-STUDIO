@@ -67,11 +67,14 @@ voicesRouter.post("/create", upload.array("voices[]"), async (req, res, next) =>
         ? [req.body.tags]
         : [];
 
-    for (const file of files ?? []) {
+    const fileList = files ?? [];
+    for (const file of fileList) {
       const blob = new Blob([await (await import("node:fs/promises")).readFile(file.path)]);
       form.append("voices", blob, file.originalname);
     }
-    texts.forEach((t: string, i: number) => form.append("texts", t || `Sample ${i + 1}`));
+    for (let i = 0; i < fileList.length; i++) {
+      form.append("texts", texts[i] || `Reference transcript for sample ${i + 1}`);
+    }
     tags.forEach((t: string) => form.append("tags", t));
 
     const result = await createVoiceModel(form);

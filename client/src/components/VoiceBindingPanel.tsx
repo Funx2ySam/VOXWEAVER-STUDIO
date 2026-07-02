@@ -1,14 +1,44 @@
+import { useState } from "react";
 import type { VoiceBinding } from "@voxweaver/shared";
+import { uploadReferenceAudio } from "../utils/tts";
 
 type Props = {
   binding: VoiceBinding;
   onChange: (binding: VoiceBinding) => void;
+  compact?: boolean;
 };
 
-export function VoiceBindingPanel({ binding, onChange }: Props) {
+export function VoiceBindingPanel({ binding, onChange, compact }: Props) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+
+  const handleInstantCloneUpload = async (files: FileList | null) => {
+    if (!files?.length || binding.type !== "instant_clone") return;
+    setUploading(true);
+    setUploadError("");
+    try {
+      const refs = [...(binding.references ?? [])];
+      for (const file of Array.from(files)) {
+        const uploaded = await uploadReferenceAudio(file);
+        refs.push({
+          file_id: uploaded.file_id,
+          filename: uploaded.filename,
+          transcript: "",
+        });
+      }
+      onChange({ ...binding, references: refs });
+    } catch (e) {
+      setUploadError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const wrapperClass = compact ? "" : "card";
+
   return (
-    <div className="card">
-      <h3>Voice Binding</h3>
+    <div className={wrapperClass}>
+      {!compact && <h3>Voice Binding</h3>}
       <div className="field">
         <label>Type</label>
         <select
@@ -55,7 +85,10 @@ export function VoiceBindingPanel({ binding, onChange }: Props) {
             <select
               value={binding.state}
               onChange={(e) =>
-                onChange({ ...binding, state: e.target.value as VoiceBinding & { type: "persistent_clone" }["state"] })
+                onChange({
+                  ...binding,
+                  state: e.target.value as VoiceBinding & { type: "persistent_clone" }["state"],
+                })
               }
             >
               <option value="created">created</option>
@@ -67,7 +100,28 @@ export function VoiceBindingPanel({ binding, onChange }: Props) {
         </>
       )}
       {binding.type === "instant_clone" && (
-        <p className="status">Upload reference audio files when generating TTS (handled via /api/tts-msgpack).</p>
+        <>
+          <div className="field">
+            <label>Reference audio (WAV/MP3/M4A/OPUS)</label>
+            <input type="file" accept="audio/*" multiple onChange={(e) => handleInstantCloneUpload(e.target.files)} />
+          </div>
+          {binding.references.map((ref, idx) => (
+            <div key={ref.file_id} className="field">
+              <label>Transcript — {ref.filename}</label>
+              <input
+                value={ref.transcript}
+                placeholder="Accurate transcript for this sample"
+                onChange={(e) => {
+                  const refs = [...binding.references];
+                  refs[idx] = { ...ref, transcript: e.target.value };
+                  onChange({ ...binding, references: refs });
+                }}
+              />
+            </div>
+          ))}
+          {uploading && <p className="status">Uploading reference audio...</p>}
+          {uploadError && <p className="status error">{uploadError}</p>}
+        </>
       )}
     </div>
   );

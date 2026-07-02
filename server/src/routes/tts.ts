@@ -4,7 +4,7 @@ import { z } from "zod";
 import { fishTTSRequestSchema, voiceBindingSchema } from "@voxweaver/shared";
 import { config } from "../config.js";
 import { AppError } from "../utils/errors.js";
-import { loadReferenceAudio, synthesizeTTS } from "../services/fish.js";
+import { loadInstantCloneReferences, loadReferenceAudio, synthesizeTTS } from "../services/fish.js";
 import { saveHistoryItem } from "../services/history.js";
 
 const upload = multer({
@@ -26,13 +26,15 @@ export const ttsRouter = Router();
 ttsRouter.post("/", async (req, res, next) => {
   try {
     const body = ttsSchema.parse(req.body);
+    let references;
     if (body.voice_binding.type === "instant_clone") {
-      throw new AppError("Use /api/tts-msgpack for instant_clone", 400);
+      references = await loadInstantCloneReferences(body.voice_binding);
     }
     const result = await synthesizeTTS(
       body.text,
       body.voice_binding,
-      { ...body.fish_params, text: body.text }
+      { ...body.fish_params, text: body.text },
+      references
     );
     await saveHistoryItem({
       mode: "single",

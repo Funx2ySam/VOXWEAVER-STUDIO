@@ -5,6 +5,7 @@ import { FishParamsPanel } from "../components/FishParamsPanel";
 import { VoiceBindingPanel } from "../components/VoiceBindingPanel";
 import { useSettingsStore } from "../stores/settings";
 import { apiFetch, downloadUrl } from "../utils/api";
+import { synthesizeViaApi } from "../utils/tts";
 import { buildFishCurl } from "../utils/curl";
 
 export function HomePage() {
@@ -52,15 +53,7 @@ export function HomePage() {
     setError("");
     const ttsText = optimizedText || text;
     try {
-      const result = await apiFetch<{ download_id: string }>("/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: ttsText,
-          voice_binding: voiceBinding,
-          fish_params: { ...fishParams, text: ttsText },
-        }),
-      });
+      const result = await synthesizeViaApi(ttsText, voiceBinding, { ...fishParams, text: ttsText });
       setDownloadId(result.download_id);
       setAudioUrl(downloadUrl(result.download_id));
     } catch (e) {

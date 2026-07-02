@@ -8,6 +8,8 @@ import { apiFetch, downloadUrl } from "../utils/api";
 export function BatchPage() {
   const [jobs, setJobs] = useState<BatchFileJob[]>([]);
   const [globalBinding, setGlobalBinding] = useState<VoiceBinding>({ type: "default", label: "Default Fish Voice" });
+  const [perFileBindings, setPerFileBindings] = useState<Record<string, VoiceBinding>>({});
+  const [useGlobalBinding, setUseGlobalBinding] = useState<Record<string, boolean>>({});
   const [fishParams, setFishParams] = useState<FishTTSRequest>({ ...defaultFishParams, text: "" });
   const [zipId, setZipId] = useState<string | null>(null);
   const [loading, setLoading] = useState("");
@@ -26,6 +28,11 @@ export function BatchPage() {
         body: form,
       });
       setJobs(result.jobs);
+      const globalFlags: Record<string, boolean> = {};
+      result.jobs.forEach((j) => {
+        globalFlags[j.file_id] = true;
+      });
+      setUseGlobalBinding(globalFlags);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -33,9 +40,36 @@ export function BatchPage() {
     }
   };
 
+  const getOptimizedText = (job: BatchFileJob) =>
+    job.optimized_project?.segments.map((s) => s.tts_text).join("\n\n") ?? job.original_text;
+
+  const updateJobText = (fileId: string, value: string) => {
+    setJobs((prev) =>
+      prev.map((j) => {
+        if (j.file_id !== fileId || !j.optimized_project) return j;
+        const parts = value.split("\n\n");
+        const segments = j.optimized_project.segments.map((seg, idx) => ({
+          ...seg,
+          tts_text: parts[idx] ?? parts[0] ?? value,
+          optimized_text: parts[idx] ?? parts[0] ?? value,
+        }));
+        if (parts.length === 1 && segments.length === 1) {
+          segments[0] = { ...segments[0], tts_text: value, optimized_text: value };
+        }
+        return { ...j, optimized_project: { ...j.optimized_project, segments } };
+      })
+    );
+  };
+
   const generateBatch = async () => {
     setLoading("Generating batch...");
     setError("");
+    const perFile: Record<string, VoiceBinding> = {};
+    jobs.forEach((job) => {
+      if (!useGlobalBinding[job.file_id]) {
+        perFile[job.file_id] = perFileBindings[job.file_id] ?? job.voice_binding;
+      }
+    });
     try {
       const result = await apiFetch<{ download_id: string }>("/batch/generate", {
         method: "POST",
@@ -43,6 +77,7 @@ export function BatchPage() {
         body: JSON.stringify({
           jobs,
           global_voice_binding: globalBinding,
+          per_file_voice_bindings: Object.keys(perFile).length ? perFile : undefined,
           fish_params: fishParams,
           generate_mode: "single_voice_per_file",
           output_format: "mp3",
@@ -85,25 +120,25 @@ export function BatchPage() {
             AI: {job.ai_status} · TTS: {job.tts_status}
           </p>
           {job.error && <p className="status error">{job.error}</p>}
-          <textarea
-            value={job.optimized_project?.segments.map((s) => s.tts_text).join("\n\n") ?? job.original_text}
-            onChange={(e) => {
-              const value = e.target.value;
-              setJobs((prev) =>
-                prev.map((j) =>
-                  j.file_id === job.file_id && j.optimized_project
-                    ? {
-                        ...j,
-                        optimized_project: {
-                          ...j.optimized_project,
-                          segments: [{ ...j.optimized_project.segments[0], tts_text: value, optimized_text: value }],
-                        },
-                      }
-                    : j
-                )
-              );
-            }}
-          />
+          <div className="field">
+            <label>
+              <input
+                type="checkbox"
+                checked={useGlobalBinding[job.file_id] ?? true}
+                onChange={(e) =>
+                  setUseGlobalBinding((prev) => ({ ...prev, [job.file_id]: e.target.checked }))
+                }
+              />{" "}
+              Use global voice binding
+            </label>
+          </div>
+          {!(useGlobalBinding[job.file_id] ?? true) && (
+            <VoiceBindingPanel
+              binding={perFileBindings[job.file_id] ?? { type: "default", label: "Default Fish Voice" }}
+              onChange={(b) => setPerFileBindings((prev) => ({ ...prev, [job.file_id]: b }))}
+            />
+          )}
+          <textarea value={getOptimizedText(job)} onChange={(e) => updateJobText(job.file_id, e.target.value)} />
           <div className="actions">
             <button
               type="button"

@@ -7,7 +7,7 @@ import { buildBatchZipEntries } from "@voxweaver/shared";
 import { config } from "../config.js";
 import { mapWithConcurrency } from "../utils/concurrency.js";
 import { newId, outputPath, writeFileSafe } from "../storage/filesystem.js";
-import { synthesizeTTS } from "./fish.js";
+import { loadInstantCloneReferences, synthesizeTTS } from "./fish.js";
 
 export async function generateBatchZip(params: {
   jobs: BatchFileJob[];
@@ -34,7 +34,9 @@ export async function generateBatchZip(params: {
         job.optimized_project?.segments.map((s) => s.tts_text).join("\n\n") ??
         job.original_text;
 
-      const result = await synthesizeTTS(text, binding, fish_params);
+      const references =
+        binding.type === "instant_clone" ? await loadInstantCloneReferences(binding) : undefined;
+      const result = await synthesizeTTS(text, binding, { ...fish_params, text }, references);
       updated.tts_status = "success";
       updated.audio_path = result.savedPath;
     } catch (error) {

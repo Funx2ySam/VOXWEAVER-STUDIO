@@ -165,6 +165,79 @@ describe("API integration", () => {
     expect(res.body.tasks[0].status).toBe("success");
   });
 
+  it("POST /api/segments/generate final mode merges with pauses and exports", async () => {
+    const wavBuffer = await fs.readFile(fixtureWav);
+    nock(FISH)
+      .post("/v1/tts")
+      .times(2)
+      .reply(200, wavBuffer);
+
+    const studioProject = {
+      ...sampleProject,
+      mode: "multi_role",
+      segments: [
+        {
+          ...sampleProject.segments[0],
+          segment_id: "seg_001",
+          order: 1,
+          pause_after_ms: 200,
+        },
+        {
+          ...sampleProject.segments[0],
+          segment_id: "seg_002",
+          order: 2,
+          tts_text: "World",
+          pause_after_ms: 100,
+        },
+      ],
+    };
+
+    const res = await request(app)
+      .post("/api/segments/generate")
+      .send({
+        project: studioProject,
+        role_voice_bindings: { narrator: { type: "default", label: "Default Fish Voice" } },
+        default_fish_params: { format: "wav" },
+        mode: "final",
+      })
+      .expect(200);
+
+    expect(res.body.projectId).toBeTruthy();
+    expect(res.body.merged?.downloadId).toBe(res.body.projectId);
+    expect(res.body.exports?.merged_mp3).toContain("merged.mp3");
+
+    const projectDir = path.join(config.outputDir, res.body.projectId);
+    const mergedStat = await fs.stat(path.join(projectDir, "merged.mp3"));
+    expect(mergedStat.size).toBeGreaterThan(0);
+    await fs.stat(path.join(projectDir, "project.json"));
+    await fs.stat(path.join(projectDir, "optimized-script.txt"));
+    await fs.stat(path.join(projectDir, "segments.csv"));
+    await fs.stat(path.join(projectDir, "all-segments.zip"));
+  });
+
+  it("POST /api/tts instant_clone via uploaded file_id references", async () => {
+    const uploadedName = `test-ref-${Date.now()}.wav`;
+    const uploadedPath = path.join(config.uploadDir, uploadedName);
+    await fs.copyFile(fixtureWav, uploadedPath);
+
+    nock(FISH)
+      .post("/v1/tts")
+      .reply(200, Buffer.from("cloned-json-path"));
+
+    const res = await request(app)
+      .post("/api/tts")
+      .send({
+        text: "Clone via JSON",
+        voice_binding: {
+          type: "instant_clone",
+          references: [{ file_id: uploadedName, filename: "ref.wav", transcript: "hello" }],
+        },
+        fish_params: { format: "mp3" },
+      })
+      .expect(200);
+    expect(res.body.download_id).toBeTruthy();
+  });
+
   it("POST /api/audio/merge produces merged file", async () => {
     const audio1 = path.join(config.tempDir, "merge1.wav");
     const audio2 = path.join(config.tempDir, "merge2.wav");

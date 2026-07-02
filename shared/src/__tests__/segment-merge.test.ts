@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMergePlan,
+  buildPausesFromMergePlan,
   buildSegmentGenerationTasks,
   sortSegments,
 } from "../segment-merge.js";
@@ -64,6 +65,20 @@ describe("buildMergePlan", () => {
       { type: "silence", pause_ms: 300, segment_id: "seg_001" },
       { type: "audio", path: "/a/2.mp3", segment_id: "seg_002" },
       { type: "silence", pause_ms: 500, segment_id: "seg_002" },
+    ]);
+  });
+});
+
+describe("buildPausesFromMergePlan", () => {
+  it("maps each silence to its immediately preceding audio", () => {
+    const plan = buildMergePlan(sampleProject.segments, {
+      seg_001: "/a/1.mp3",
+      seg_002: "/a/2.mp3",
+    });
+    const pauses = buildPausesFromMergePlan(plan);
+    expect(pauses).toEqual([
+      { after_audio_path: "/a/1.mp3", pause_ms: 300 },
+      { after_audio_path: "/a/2.mp3", pause_ms: 500 },
     ]);
   });
 });
