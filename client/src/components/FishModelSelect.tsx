@@ -1,6 +1,8 @@
+import { Cpu } from "lucide-react";
 import type { FishModelId } from "@voxweaver/shared";
 import { useI18n } from "../i18n";
 import { useSettingsStore } from "../stores/settings";
+import { Badge } from "./ui/Badge";
 
 type Props = {
   value: FishModelId;
@@ -29,17 +31,42 @@ export function FishModelSelect({
         : t("fish.tierLegacy");
 
   return (
-    <div className={inline ? "field inline-field" : "field"}>
-      <label>{label ?? t("fish.modelLabel")}</label>
-      <select value={value} onChange={(e) => onChange(e.target.value as FishModelId)}>
-        {fishModelSpecs.map((spec) => (
-          <option key={spec.id} value={spec.id}>
-            {spec.label} ({spec.id}) · {tierLabel(spec.tier)}
-          </option>
-        ))}
-      </select>
+    <div className={inline ? "field inline-field" : "space-y-2"}>
+      <div className="flex items-center justify-between gap-2">
+        <label className="m-0 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+          <Cpu className="h-3.5 w-3.5 text-[var(--cyan)]" />
+          {label ?? t("fish.modelLabel")}
+        </label>
+        {activeSpec && (
+          <div className="flex items-center gap-1">
+            <Badge
+              variant={
+                activeSpec.tier === "free"
+                  ? "success"
+                  : activeSpec.tier === "paid"
+                    ? "accent"
+                    : "default"
+              }
+            >
+              {tierLabel(activeSpec.tier)}
+            </Badge>
+            {activeSpec.supportsScopedTags && <Badge variant="cyan">&lt;tag&gt;</Badge>}
+          </div>
+        )}
+      </div>
+
+      <div className="field mb-0">
+        <select value={value} onChange={(e) => onChange(e.target.value as FishModelId)}>
+          {fishModelSpecs.map((spec) => (
+            <option key={spec.id} value={spec.id}>
+              {spec.label} ({spec.id}) · {tierLabel(spec.tier)}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {showHint && activeSpec && (
-        <p className="status muted small">
+        <p className="m-0 text-xs leading-relaxed text-[var(--text-muted)]">
           {locale === "zh" ? activeSpec.description_zh : activeSpec.description_en}
         </p>
       )}

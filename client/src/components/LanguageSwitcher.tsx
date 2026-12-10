@@ -11,12 +11,20 @@ export function LanguageSwitcher() {
   ];
 
   return (
-    <div className="lang-switcher" role="group" aria-label="Language">
+    <div
+      className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5"
+      role="group"
+      aria-label="Language"
+    >
       {options.map((opt) => (
         <button
           key={opt.value}
           type="button"
-          className={`lang-switcher-btn${locale === opt.value ? " active" : ""}`}
+          className={
+            locale === opt.value
+              ? "rounded-md bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-white shadow-sm cursor-pointer"
+              : "rounded-md px-2.5 py-1 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+          }
           onClick={() => setLocale(opt.value)}
         >
           {opt.label}
