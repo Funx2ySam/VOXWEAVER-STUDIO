@@ -6,11 +6,25 @@ import {
   type FishTTSRequest,
   type VoiceBinding,
 } from "@voxweaver/shared";
+import {
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Loader2,
+  Lock,
+  Play,
+  RefreshCw,
+  SlidersHorizontal,
+  Unlock,
+} from "lucide-react";
+import { toast } from "sonner";
 import { useI18n } from "../i18n";
 import { TrackedDownloadLink } from "./TrackedDownloadLink";
 import { VoiceBindingPanel } from "./VoiceBindingPanel";
+import { AudioPlayer, Badge, Button } from "./ui";
 import { useVoiceTrainingPoll } from "../hooks/useVoiceTrainingPoll";
 import { usePendingAudioStore } from "../stores/pending-audio";
+import { usePlayerStore } from "../stores/player";
 import { apiFetch, audioDownloadUrl, downloadUrl } from "../utils/api";
 import { synthesizeViaApi } from "../utils/tts";
 
@@ -54,6 +68,7 @@ export function RoleVoiceAudition({
   onUnlock,
 }: Props) {
   const { t } = useI18n();
+  const playTrack = usePlayerStore((s) => s.playTrack);
   const [loading, setLoading] = useState("");
   const [error, setError] = useState("");
   const [trainingState, setTrainingState] = useState("");
@@ -81,12 +96,14 @@ export function RoleVoiceAudition({
       setPendingModelId(null);
       setPendingTitle(null);
       setLoading("");
+      toast.success(`${roleName}: ${t("roleVoice.locked")}`);
     },
     (message) => {
       setError(message);
       setLoading("");
       onPhaseChange("audition");
       setPendingModelId(null);
+      toast.error(message);
     }
   );
 
@@ -113,8 +130,17 @@ export function RoleVoiceAudition({
       onPreview(result.download_id);
       onBindingChange({ type: "default", label: t("common.defaultFishVoice") });
       if (phase !== "manual") onPhaseChange("audition");
+      playTrack({
+        url: downloadUrl(result.download_id),
+        title: `${roleName} · Audition`,
+        subtitle: sampleText.slice(0, 60),
+        downloadHref: audioDownloadUrl(result.download_id, sampleText),
+        audioKey: result.download_id,
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading("");
     }
@@ -162,9 +188,12 @@ export function RoleVoiceAudition({
           label: title,
         });
         onPhaseChange("locked");
+        toast.success(`${roleName}: ${t("roleVoice.locked")}`);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading("");
     }
@@ -179,96 +208,160 @@ export function RoleVoiceAudition({
           ? t("roleVoice.manual")
           : t("roleVoice.auditioning");
 
+  const phaseVariant =
+    phase === "locked"
+      ? "success"
+      : phase === "locking"
+        ? "warning"
+        : phase === "manual"
+          ? "info"
+          : "secondary";
+
   return (
-    <div className="role-voice-audition">
-      <div className="role-voice-meta">
-        <span className={`badge ${phase === "locked" ? "badge-ok" : ""}`}>{phaseLabel}</span>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <Badge variant={phaseVariant} className="gap-1 text-[10px]">
+          {phase === "locked" && <Lock className="h-2.5 w-2.5" />}
+          {phase === "locking" && <Loader2 className="h-2.5 w-2.5 animate-spin" />}
+          {phaseLabel}
+        </Badge>
+        <button
+          type="button"
+          onClick={() => {
+            const next = !showManual;
+            setShowManual(next);
+            onPhaseChange(next ? "manual" : phase === "locked" ? "locked" : "audition");
+          }}
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+        >
+          <SlidersHorizontal className="h-3 w-3" />
+          {showManual ? t("roleVoice.collapseManual") : t("roleVoice.expandManual")}
+          {showManual ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+        </button>
       </div>
 
       {phase === "locked" && binding.type === "persistent_clone" ? (
-        <div className="role-voice-locked">
-          <p className="mono small">{binding.title}</p>
-          <p className="mono small muted">{binding.model_id}</p>
-          <div className="actions compact">
-            <button type="button" className="btn secondary" onClick={onUnlock}>
+        <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium text-[var(--foreground)]">
+                {binding.title}
+              </div>
+              <div className="truncate font-mono text-[10px] text-[var(--muted-foreground)]">
+                {binding.model_id}
+              </div>
+            </div>
+            <Button size="sm" variant="secondary" onClick={onUnlock} className="h-7 gap-1 text-xs">
+              <Unlock className="h-3 w-3" />
               {t("roleVoice.unlock")}
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <>
+        <div className="space-y-2.5">
           {voiceStyle && (
-            <p className="status small muted">
+            <div className="rounded-md bg-[var(--secondary)]/60 px-2.5 py-1 font-mono text-[11px] text-[var(--muted-foreground)]">
               {t("roleVoice.styleHint", { prefix: formatRoleStylePrefix(voiceStyle) })}
-            </p>
+            </div>
           )}
-          <div className="field compact-field">
-            <label>{t("roleVoice.sampleText")}</label>
+
+          <div className="space-y-1">
+            <label className="text-[11px] font-medium text-[var(--muted-foreground)]">
+              {t("roleVoice.sampleText")}
+            </label>
             <textarea
               rows={2}
               value={sampleText}
               onChange={(e) => onSampleTextChange(e.target.value)}
               placeholder={t("roleVoice.samplePlaceholder", { name: roleName })}
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 text-xs text-[var(--foreground)] focus:border-[var(--primary)] focus:outline-none"
             />
           </div>
-          <div className="actions compact">
-            <button type="button" className="btn secondary" onClick={audition} disabled={!!loading}>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={audition}
+              disabled={!!loading}
+              className="h-7 gap-1 text-xs"
+            >
+              {loading ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Play className="h-3 w-3" />
+              )}
               {t("roleVoice.audition")}
-            </button>
-            <button type="button" className="btn secondary" onClick={audition} disabled={!!loading || !lastDownloadId}>
-              {t("roleVoice.regenerate")}
-            </button>
-            <button
-              type="button"
-              className="btn"
+            </Button>
+            {lastDownloadId && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={audition}
+                disabled={!!loading}
+                className="h-7 gap-1 text-xs"
+              >
+                <RefreshCw className="h-3 w-3" />
+                {t("roleVoice.regenerate")}
+              </Button>
+            )}
+            <Button
+              size="sm"
               onClick={lockVoice}
               disabled={!!loading || !lastDownloadId || phase === "locking"}
+              className="ml-auto h-7 gap-1 text-xs"
             >
+              <Lock className="h-3 w-3" />
               {t("roleVoice.lockAsRoleVoice")}
-            </button>
+            </Button>
           </div>
-          {lastDownloadId && (
-            <>
-              <p className="status muted small">{t("pendingAudio.ephemeralHint")}</p>
-              <audio controls src={downloadUrl(lastDownloadId)} className="role-voice-player" />
-              <TrackedDownloadLink
-                audioKey={lastDownloadId}
-                className="btn secondary"
-                href={audioDownloadUrl(lastDownloadId, sampleText)}
-              >
-                {t("roleVoice.downloadAudition")}
-              </TrackedDownloadLink>
-            </>
-          )}
-        </>
-      )}
 
-      <button
-        type="button"
-        className="btn linkish"
-        onClick={() => {
-          const next = !showManual;
-          setShowManual(next);
-          onPhaseChange(next ? "manual" : phase === "locked" ? "locked" : "audition");
-        }}
-      >
-        {showManual ? t("roleVoice.collapseManual") : t("roleVoice.expandManual")}
-      </button>
+          {lastDownloadId && (
+            <div className="space-y-1.5 rounded-lg border border-[var(--border)]/70 bg-[var(--background)]/50 p-2">
+              <AudioPlayer
+                src={downloadUrl(lastDownloadId)}
+                compact
+                title={`${roleName} · Audition`}
+              />
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="text-[10px] text-[var(--muted-foreground)]">
+                  {t("pendingAudio.ephemeralHint")}
+                </span>
+                <TrackedDownloadLink
+                  audioKey={lastDownloadId}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--primary)] hover:underline"
+                  href={audioDownloadUrl(lastDownloadId, sampleText)}
+                >
+                  <Download className="h-3 w-3" />
+                  {t("roleVoice.downloadAudition")}
+                </TrackedDownloadLink>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {showManual && (
-        <VoiceBindingPanel
-          apiMode="upload-first"
-          compact
-          binding={binding}
-          onChange={(next) => {
-            onBindingChange(next);
-            onPhaseChange("manual");
-          }}
-        />
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--background)]/40 p-3">
+          <VoiceBindingPanel
+            apiMode="upload-first"
+            compact
+            binding={binding}
+            onChange={(next) => {
+              onBindingChange(next);
+              onPhaseChange("manual");
+            }}
+          />
+        </div>
       )}
 
-      {loading && <p className="status small">{loading}</p>}
-      {error && <p className="status error small">{error}</p>}
+      {loading && (
+        <div className="flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          {loading}
+        </div>
+      )}
+      {error && <p className="text-[11px] text-red-400">{error}</p>}
     </div>
   );
 }
