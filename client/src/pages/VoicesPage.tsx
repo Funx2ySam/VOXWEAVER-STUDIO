@@ -4,6 +4,7 @@ import { formatRoleStylePrefix } from "@voxweaver/shared";
 import { TrackedDownloadLink } from "../components/TrackedDownloadLink";
 import { useI18n } from "../i18n";
 import { usePendingAudioStore } from "../stores/pending-audio";
+import { useSettingsStore } from "../stores/settings";
 import { apiFetch, audioDownloadUrl, downloadUrl } from "../utils/api";
 
 type FishVoice = {
@@ -150,6 +151,7 @@ export function VoicesPage() {
         body: JSON.stringify({
           text: entry.sample_text ?? t("voices.defaultPreviewText"),
           voice_style: entry.voice_style,
+          fish_model: useSettingsStore.getState().fishModel,
         }),
       });
       setPreviewUrls((prev) => ({ ...prev, [entry.id]: downloadUrl(result.download_id) }));
@@ -177,7 +179,10 @@ export function VoicesPage() {
       const result = await apiFetch<{ download_id: string }>(`/voices/${referenceId}/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: previewText }),
+        body: JSON.stringify({
+          text: previewText,
+          fish_model: useSettingsStore.getState().fishModel,
+        }),
       });
       setPreviewUrls((prev) => ({ ...prev, selected: downloadUrl(result.download_id) }));
       setPreviewDownloadIds((prev) => ({ ...prev, selected: result.download_id }));

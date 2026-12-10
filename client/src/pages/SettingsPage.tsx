@@ -14,7 +14,7 @@ const MODE_LABEL_KEYS: Record<DeepseekModePromptKey, "settings.modeLight" | "set
 };
 
 export function SettingsPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const settingsConfig = useSettingsStore((s) => s.settingsConfig);
   const health = useSettingsStore((s) => s.health);
   const loadSettingsConfig = useSettingsStore((s) => s.loadSettingsConfig);
@@ -140,6 +140,48 @@ export function SettingsPage() {
             </div>
             <p className="status muted small">{t("settings.manualHint")}</p>
           </div>
+
+          {config.fish_model_specs?.length ? (
+            <div className="card">
+              <h3>{t("settings.fishEnabledModels")}</h3>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t("fish.modelLabel")}</th>
+                    <th>{t("common.type")}</th>
+                    <th>{t("settings.fishCapabilities")}</th>
+                    <th>{t("common.description")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {config.fish_model_specs.map((spec) => (
+                    <tr key={spec.id}>
+                      <td>
+                        <strong>{spec.label}</strong>
+                        <div className="mono small muted">{spec.id}</div>
+                      </td>
+                      <td>
+                        {spec.tier === "free"
+                          ? t("fish.tierFree")
+                          : spec.tier === "paid"
+                            ? t("fish.tierPaid")
+                            : t("fish.tierLegacy")}
+                      </td>
+                      <td className="small">
+                        {spec.supportsScopedTags && <div>{t("settings.fishScopedTags")}</div>}
+                        {spec.supportsNativeMultiSpeaker && (
+                          <div>{t("settings.fishNativeSpeakers", { max: spec.maxNativeSpeakers })}</div>
+                        )}
+                      </td>
+                      <td className="small">
+                        {locale === "zh" ? spec.description_zh : spec.description_en}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
 
           <div className="card">
             <h3>{t("settings.promptsTitle")}</h3>

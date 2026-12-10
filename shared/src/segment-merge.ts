@@ -48,11 +48,25 @@ export function buildPausesFromMergePlan(
   return pauses;
 }
 
+function csvEscape(value: string | number): string {
+  const str = String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export function buildSegmentsCsv(segments: AiSegment[]): string {
   const header = "order,segment_id,role_id,role_name,tts_text,pause_after_ms";
-  const rows = sortSegments(segments).map(
-    (s) =>
-      `${s.order},${s.segment_id},${s.role_id},${JSON.stringify(s.role_name)},${JSON.stringify(s.tts_text)},${s.pause_after_ms ?? 0}`
+  const rows = sortSegments(segments).map((s) =>
+    [
+      csvEscape(s.order),
+      csvEscape(s.segment_id),
+      csvEscape(s.role_id),
+      csvEscape(s.role_name),
+      csvEscape(s.tts_text),
+      csvEscape(s.pause_after_ms ?? 0),
+    ].join(",")
   );
   return [header, ...rows].join("\n");
 }

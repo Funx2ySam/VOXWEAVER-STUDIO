@@ -16,6 +16,10 @@ export function useVoiceBindingState(_scope: string) {
   }, []);
 
   const applyMsgpackFromPanel = useCallback((input: InstantCloneInput) => {
+    if (!input.files.length) {
+      setMsgpackInput(undefined);
+      return;
+    }
     setMsgpackInput((prev) => applyMsgpackInput(prev, input));
   }, []);
 

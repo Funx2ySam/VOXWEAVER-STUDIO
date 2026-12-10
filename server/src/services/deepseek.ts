@@ -3,12 +3,13 @@ import type { ChatCompletionMessageParam } from "openai/resources/chat/completio
 import {
   buildPassthroughProject,
   buildReviewSystemPrompt,
+  buildSystemPromptForFishModel,
   getModeUserPrompt,
   normalizeAiProject,
   type AiOptimizedProject,
   type AiOptimizeMode,
 } from "@voxweaver/shared";
-import { config } from "../config.js";
+import { config, resolveAllowedFishModel } from "../config.js";
 import { parseDeepseekJsonContent } from "../utils/deepseek-json.js";
 import { AppError, mapDeepSeekError } from "../utils/errors.js";
 import { loadDeepseekPrompts } from "./prompt-settings.js";
@@ -20,6 +21,7 @@ function getClient(): OpenAI {
   return new OpenAI({
     baseURL: config.deepseekBaseUrl,
     apiKey: config.deepseekApiKey,
+    timeout: config.requestTimeoutMs,
   });
 }
 
@@ -89,8 +91,9 @@ export async function optimizeText(params: {
   custom_prompt?: string;
   model?: string;
   output_language?: string;
+  fish_model?: string;
 }): Promise<AiOptimizedProject> {
-  const { text, mode, custom_prompt, model, output_language } = params;
+  const { text, mode, custom_prompt, model, output_language, fish_model } = params;
 
   if (!text.trim()) {
     throw new AppError("Text cannot be empty", 400);
@@ -100,16 +103,24 @@ export async function optimizeText(params: {
     return buildPassthroughProject(text, output_language ?? "auto");
   }
 
+  const resolvedFishModel = resolveAllowedFishModel(fish_model);
   const promptSettings = await loadDeepseekPrompts();
   const client = getClient();
   const selectedModel = model ?? config.deepseekDefaultModel;
-  const userPrompt = getModeUserPrompt(mode, text, custom_prompt, promptSettings);
+  const baseUserPrompt = getModeUserPrompt(mode, text, custom_prompt, promptSettings);
+  const userPrompt =
+    output_language && output_language !== "auto"
+      ? `Target output language: ${output_language}\n\n${baseUserPrompt}`
+      : baseUserPrompt;
 
   try {
     return await completeJsonProject(
       client,
       [
-        { role: "system", content: promptSettings.system_prompt },
+        {
+          role: "system",
+          content: buildSystemPromptForFishModel(promptSettings, resolvedFishModel),
+        },
         { role: "user", content: userPrompt },
       ],
       selectedModel,
@@ -125,12 +136,14 @@ export async function reviewMultiRoleProject(params: {
   original_text: string;
   project: AiOptimizedProject;
   model?: string;
+  fish_model?: string;
 }): Promise<AiOptimizedProject> {
-  const { original_text, project, model } = params;
+  const { original_text, project, model, fish_model } = params;
   if (!original_text.trim()) {
     throw new AppError("Original text cannot be empty", 400);
   }
 
+  const resolvedFishModel = resolveAllowedFishModel(fish_model);
   const promptSettings = await loadDeepseekPrompts();
   const client = getClient();
   const selectedModel = model ?? config.deepseekDefaultModel;
@@ -152,7 +165,10 @@ Tasks:
     const reviewed = await completeJsonProject(
       client,
       [
-        { role: "system", content: buildReviewSystemPrompt(promptSettings) },
+        {
+          role: "system",
+          content: buildReviewSystemPrompt(promptSettings, resolvedFishModel),
+        },
         { role: "user", content: userPrompt },
       ],
       selectedModel,

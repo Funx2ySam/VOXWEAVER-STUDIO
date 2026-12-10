@@ -76,7 +76,7 @@ audioRouter.post("/merge", async (req, res, next) => {
       if (!keyPath) {
         throw new AppError("Pause must reference after_download_id or after_studio_file", 400);
       }
-      pauseMap.set(keyPath, pause.pause_ms);
+      pauseMap.set(keyPath, (pauseMap.get(keyPath) ?? 0) + pause.pause_ms);
     }
 
     const pauses = [...pauseMap.entries()].map(([after_audio_path, pause_ms]) => ({

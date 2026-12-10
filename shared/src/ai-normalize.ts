@@ -43,8 +43,15 @@ function asString(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
 
-function asNumber(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+function asNonNegativeInt(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.round(value));
+}
+
+function asPositiveInt(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  const rounded = Math.round(value);
+  return rounded > 0 ? rounded : fallback;
 }
 
 function asStringArray(value: unknown): string[] {
@@ -142,15 +149,23 @@ function normalizeSegments(rawSegments: unknown, roles: AiRole[]): AiSegment[] {
     if (!fallbackText.trim()) continue;
 
     const role_id = asString(raw.role_id, roles[0]?.role_id ?? "narrator");
-    const role = roles.find((entry) => entry.role_id === role_id) ?? roles[0];
-    const role_name = asString(raw.role_name, asString(raw.speaker, role?.role_name ?? "Narrator"));
+    let role = roles.find((entry) => entry.role_id === role_id);
+    const role_name = asString(raw.role_name, asString(raw.speaker, role?.role_name ?? role_id));
+    if (!role) {
+      role = {
+        role_id,
+        role_name,
+        role_type: role_id === "narrator" ? "narrator" : "character",
+      };
+      roles.push(role);
+    }
     const tts_text = asString(raw.tts_text, fallbackText);
     const original_text = asString(raw.original_text, fallbackText);
     const optimized_text = asString(raw.optimized_text, tts_text || original_text);
     const emotionTags = asStringArray(raw.emotion_tags);
     const segment: AiSegment = {
       segment_id: asString(raw.segment_id, `seg_${String(index + 1).padStart(3, "0")}`),
-      order: asNumber(raw.order, index + 1),
+      order: asPositiveInt(raw.order, index + 1),
       role_id,
       role_name,
       segment_type: normalizeSegmentType(raw),
@@ -158,7 +173,7 @@ function normalizeSegments(rawSegments: unknown, roles: AiRole[]): AiSegment[] {
       optimized_text,
       tts_text,
       emotion_tags: emotionTags.length ? emotionTags : extractEmotionTags(tts_text),
-      pause_after_ms: asNumber(raw.pause_after_ms, 0),
+      pause_after_ms: asNonNegativeInt(raw.pause_after_ms, 0),
       fish_params: {},
     };
     const stageDirection = asString(raw.stage_direction);

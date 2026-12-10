@@ -1,5 +1,6 @@
 import cors from "cors";
 import express from "express";
+import multer from "multer";
 import path from "node:path";
 import { ZodError } from "zod";
 import { config } from "./config.js";
@@ -53,11 +54,27 @@ export function createApp() {
         details: err.flatten(),
       });
     }
+    if (err instanceof multer.MulterError) {
+      const status = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+      return res.status(status).json({
+        error: err.message,
+        details: { code: err.code, field: err.field },
+      });
+    }
     if (err instanceof AppError) {
       return res.status(err.statusCode).json({
         error: err.message,
         details: err.details,
       });
+    }
+    if (typeof err === "object" && err !== null) {
+      const bodyErr = err as { status?: number; statusCode?: number; type?: string; message?: string };
+      if (bodyErr.type === "entity.too.large" || bodyErr.status === 413) {
+        return res.status(413).json({ error: "Request payload too large" });
+      }
+      if (bodyErr.type === "entity.parse.failed" || (err instanceof SyntaxError && bodyErr.status === 400)) {
+        return res.status(400).json({ error: "Invalid JSON payload" });
+      }
     }
     console.error(err);
     res.status(500).json({

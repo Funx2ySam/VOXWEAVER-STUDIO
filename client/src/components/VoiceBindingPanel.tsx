@@ -41,6 +41,9 @@ export function VoiceBindingPanel({
           transcript: "",
         });
       }
+      setMsgpackFiles([]);
+      setMsgpackTranscripts([]);
+      onMsgpackInput?.({ files: [], transcripts: [] });
       onChange({ ...binding, references: refs });
     } catch (e) {
       setUploadError(e instanceof Error ? e.message : String(e));
@@ -121,7 +124,7 @@ export function VoiceBindingPanel({
               onChange={(e) =>
                 onChange({
                   ...binding,
-                  state: e.target.value as VoiceBinding & { type: "persistent_clone" }["state"],
+                  state: e.target.value as Extract<VoiceBinding, { type: "persistent_clone" }>["state"],
                 })
               }
             >

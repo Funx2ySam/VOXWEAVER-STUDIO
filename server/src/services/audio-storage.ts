@@ -4,7 +4,7 @@ import { config } from "../config.js";
 import { newId, writeFileSafe } from "../storage/filesystem.js";
 import { assertSafeId, downloadRootsForId, resolveWithinRoot } from "../utils/path-security.js";
 
-const AUDIO_EXT = /\.(mp3|wav|opus|zip)$/i;
+const AUDIO_EXT = /\.(mp3|wav|opus|pcm|zip)$/i;
 
 export function ephemeralDir(downloadId: string): string {
   return path.join(config.tempDir, "ephemeral", downloadId);

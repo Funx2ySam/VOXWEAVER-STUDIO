@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { FISH_MODEL_IDS } from "./fish-models.js";
 
+export const fishModelIdSchema = z.enum(FISH_MODEL_IDS);
 export const fishAudioFormatSchema = z.enum(["wav", "pcm", "mp3", "opus"]);
 export const fishLatencySchema = z.enum(["low", "normal", "balanced"]);
 

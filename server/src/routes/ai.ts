@@ -17,7 +17,10 @@ import { decodeTextBuffer, decodeUploadFilename } from "../utils/text-encoding.j
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: config.maxTxtFileSizeMb * 1024 * 1024 },
+  limits: {
+    fileSize: config.maxTxtFileSizeMb * 1024 * 1024,
+    files: config.maxBatchFiles,
+  },
 });
 
 const optimizeSchema = z.object({
@@ -26,6 +29,7 @@ const optimizeSchema = z.object({
   custom_prompt: z.string().optional(),
   model: z.string().optional(),
   output_language: z.string().optional(),
+  fish_model: z.string().optional(),
 });
 
 export const aiRouter = Router();
@@ -34,6 +38,7 @@ const reviewSchema = z.object({
   original_text: z.string(),
   project: aiOptimizedProjectSchema,
   model: z.string().optional(),
+  fish_model: z.string().optional(),
 });
 
 aiRouter.post("/review", async (req, res, next) => {
@@ -70,6 +75,7 @@ aiRouter.post("/optimize-files", upload.array("files"), async (req, res, next) =
     const custom_prompt = req.body.custom_prompt as string | undefined;
     const model = req.body.model as string | undefined;
     const output_language = req.body.output_language as string | undefined;
+    const fish_model = req.body.fish_model as string | undefined;
 
     const jobs: BatchFileJob[] = await mapWithConcurrency(
       files,
@@ -93,6 +99,7 @@ aiRouter.post("/optimize-files", upload.array("files"), async (req, res, next) =
             custom_prompt,
             model,
             output_language,
+            fish_model,
           });
           job.ai_status = "success";
         } catch (error) {

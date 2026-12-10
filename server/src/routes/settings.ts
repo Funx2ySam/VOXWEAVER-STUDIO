@@ -24,27 +24,33 @@ const promptsSchema = z.object({
 
 export const settingsRouter = Router();
 
-settingsRouter.get("/", async (req, res) => {
-  const skipHealth = req.query.skip_health === "true";
-  const refresh = req.query.refresh === "true";
-  const deepseek_prompts = await loadDeepseekPrompts();
+settingsRouter.get("/", async (req, res, next) => {
+  try {
+    const skipHealth = req.query.skip_health === "true";
+    const refresh = req.query.refresh === "true";
+    const deepseek_prompts = await loadDeepseekPrompts();
 
-  const payload: Record<string, unknown> = {
-    fish_model: config.fishTtsModel,
-    deepseek_default_model: config.deepseekDefaultModel,
-    deepseek_models: ["deepseek-v4-flash", "deepseek-v4-pro"],
-    default_fish_params: defaultFishParams,
-    max_parallel_tts: config.maxParallelTts,
-    max_parallel_ai: config.maxParallelAi,
-    output_dir: config.outputDir,
-    deepseek_prompts,
-  };
+    const payload: Record<string, unknown> = {
+      fish_model: config.fishTtsModel,
+      fish_models: config.fishEnabledModels,
+      fish_model_specs: config.fishEnabledModelSpecs,
+      deepseek_default_model: config.deepseekDefaultModel,
+      deepseek_models: ["deepseek-v4-flash", "deepseek-v4-pro"],
+      default_fish_params: defaultFishParams,
+      max_parallel_tts: config.maxParallelTts,
+      max_parallel_ai: config.maxParallelAi,
+      output_dir: config.outputDir,
+      deepseek_prompts,
+    };
 
-  if (!skipHealth) {
-    payload.health = await getCachedHealth(refresh);
+    if (!skipHealth) {
+      payload.health = await getCachedHealth(refresh);
+    }
+
+    res.json(payload);
+  } catch (error) {
+    next(error);
   }
-
-  res.json(payload);
 });
 
 settingsRouter.put("/prompts", async (req, res, next) => {

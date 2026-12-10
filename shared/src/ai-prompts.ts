@@ -1,3 +1,5 @@
+import { getFishModelSpec } from "./fish-models.js";
+
 export type DeepseekModePromptKey = "light" | "expressive" | "narration" | "multi_role";
 
 export type DeepseekPromptSettings = {
@@ -90,6 +92,45 @@ export const DEFAULT_DEEPSEEK_PROMPTS: DeepseekPromptSettings = {
   mode_prompts: { ...DEFAULT_MODE_PROMPTS },
 };
 
-export function buildReviewSystemPrompt(settings: DeepseekPromptSettings): string {
-  return `${settings.system_prompt}\n\n${settings.review_extra_rules}`;
+export function buildFishModelPromptAddendum(fishModel?: string): string {
+  const spec = getFishModelSpec(fishModel);
+  if (!spec) return "";
+
+  const lines: string[] = [
+    `Target Fish Audio TTS model: ${spec.id} (${spec.label}).`,
+  ];
+
+  if (spec.supportsScopedTags) {
+    lines.push(
+      "In addition to square-bracket cues [like this], this model supports word-level scoped tags such as <whisper>phrase</whisper> and <emphasis>key words</emphasis> when tightly wrapping specific words improves delivery."
+    );
+  } else {
+    lines.push(
+      "Use square-bracket cues [like this] only. Do NOT use XML-style scoped tags like <whisper>...</whisper>."
+    );
+  }
+
+  if (spec.id === "drama-3") {
+    lines.push(
+      "For Drama 3, natural-language director cues in brackets (e.g. [barely holding back tears], [breathless, speaking fast], [dry chuckle]) are strongly supported for expressive theatrical performance."
+    );
+  }
+
+  return lines.join("\n");
+}
+
+export function buildSystemPromptForFishModel(
+  settings: DeepseekPromptSettings,
+  fishModel?: string
+): string {
+  const addendum = buildFishModelPromptAddendum(fishModel);
+  return addendum ? `${settings.system_prompt}\n\n${addendum}` : settings.system_prompt;
+}
+
+export function buildReviewSystemPrompt(
+  settings: DeepseekPromptSettings,
+  fishModel?: string
+): string {
+  const base = buildSystemPromptForFishModel(settings, fishModel);
+  return `${base}\n\n${settings.review_extra_rules}`;
 }

@@ -80,4 +80,32 @@ describe("normalizeAiProject", () => {
 
     expect(project.segments[0].emotion_tags).toEqual(["happy"]);
   });
+
+  it("coerces float/negative order and pause_after_ms and registers orphan roles", () => {
+    const project = normalizeAiProject({
+      title: "Orphan Role",
+      language: "en",
+      summary: "test",
+      mode: "multi_role",
+      roles: [{ role_id: "narrator", role_name: "Narrator", role_type: "narrator" }],
+      segments: [
+        {
+          segment_id: "seg_001",
+          order: 1.7,
+          role_id: "mystery_guest",
+          role_name: "Guest",
+          segment_type: "dialogue",
+          original_text: "Who is there?",
+          optimized_text: "Who is there?",
+          tts_text: "[curious] Who is there?",
+          pause_after_ms: -250.5,
+        },
+      ],
+    });
+
+    expect(project.segments[0].order).toBe(2);
+    expect(project.segments[0].pause_after_ms).toBe(0);
+    expect(project.roles.some((r) => r.role_id === "mystery_guest")).toBe(true);
+    expect(aiOptimizedProjectSchema.safeParse(project).success).toBe(true);
+  });
 });

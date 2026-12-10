@@ -11,8 +11,9 @@ export async function synthesizeViaApi(
   text: string,
   voiceBinding: VoiceBinding,
   fishParams: Partial<FishTTSRequest>,
-  instantClone?: InstantCloneInput
-): Promise<{ download_id: string; audio_path?: string }> {
+  instantClone?: InstantCloneInput,
+  fishModel?: string
+): Promise<{ download_id: string; audio_path?: string; fish_model?: string }> {
   if (voiceBinding.type === "instant_clone") {
     const refs = voiceBinding.references ?? [];
     if (refs.length && refs.every((r) => r.file_id)) {
@@ -23,6 +24,7 @@ export async function synthesizeViaApi(
           text,
           voice_binding: voiceBinding,
           fish_params: { ...fishParams, text },
+          ...(fishModel ? { fish_model: fishModel } : {}),
         }),
       });
     }
@@ -32,6 +34,7 @@ export async function synthesizeViaApi(
     const form = new FormData();
     form.append("text", text);
     form.append("fish_params", JSON.stringify({ ...fishParams, text }));
+    if (fishModel) form.append("fish_model", fishModel);
     instantClone.files.forEach((f) => form.append("reference_files[]", f));
     instantClone.transcripts.forEach((t) => form.append("reference_transcripts[]", t));
     return apiFetch("/tts-msgpack", { method: "POST", body: form });
@@ -44,6 +47,7 @@ export async function synthesizeViaApi(
       text,
       voice_binding: voiceBinding,
       fish_params: { ...fishParams, text },
+      ...(fishModel ? { fish_model: fishModel } : {}),
     }),
   });
 }

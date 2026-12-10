@@ -1,3 +1,5 @@
+import type { FishModelId } from "./fish-models.js";
+
 export type FishAudioFormat = "wav" | "pcm" | "mp3" | "opus";
 export type FishLatency = "low" | "normal" | "balanced";
 
@@ -107,6 +109,7 @@ export type SegmentGenerationTask = {
   tts_text: string;
   voice_binding: VoiceBinding;
   fish_params: FishTTSRequest;
+  fish_model?: FishModelId;
   status: "pending" | "running" | "success" | "failed" | "skipped";
   audio_path?: string;
   error?: string;
@@ -148,6 +151,7 @@ export type HistoryItem = {
   original_text?: string;
   optimized_project?: AiOptimizedProject;
   fish_params: FishTTSRequest;
+  fish_model?: FishModelId;
   deepseek_model?: string;
   ai_mode?: string;
   voice_bindings: Record<string, VoiceBinding>;
@@ -175,7 +179,7 @@ export type Project = {
   created_at: string;
   updated_at: string;
   deepseek_model: string;
-  fish_model: "s2.1-pro-free";
+  fish_model: FishModelId;
   ai_mode: string;
   original_text?: string;
   optimized_project?: AiOptimizedProject;

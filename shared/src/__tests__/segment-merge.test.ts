@@ -3,6 +3,7 @@ import {
   buildMergePlan,
   buildPausesFromMergePlan,
   buildSegmentGenerationTasks,
+  buildSegmentsCsv,
   sortSegments,
 } from "../segment-merge.js";
 import type { AiOptimizedProject } from "../types.js";
@@ -137,5 +138,22 @@ describe("buildSegmentGenerationTasks", () => {
     );
     expect(tasks).toHaveLength(1);
     expect(tasks[0].segment_id).toBe("seg_002");
+  });
+});
+
+describe("buildSegmentsCsv", () => {
+  it("escapes quotes and commas using RFC 4180 doubled quotes", () => {
+    const csv = buildSegmentsCsv([
+      {
+        ...sampleProject.segments[0],
+        order: 1,
+        role_name: 'Alice, "The Lead"',
+        tts_text: 'She said "hello, world"',
+      },
+    ]);
+    const lines = csv.split("\n");
+    expect(lines[1]).toContain('"Alice, ""The Lead"""');
+    expect(lines[1]).toContain('"She said ""hello, world"""');
+    expect(lines[1]).not.toContain('\\"');
   });
 });

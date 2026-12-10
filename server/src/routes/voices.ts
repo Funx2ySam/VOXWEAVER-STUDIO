@@ -1,8 +1,13 @@
+import fs from "node:fs";
+import fsPromises from "node:fs/promises";
 import { Router } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { applyRoleStyleToTts } from "@voxweaver/shared";
 import { config } from "../config.js";
+import { newId } from "../storage/filesystem.js";
+import { AppError } from "../utils/errors.js";
+import { decodeUploadFilename } from "../utils/text-encoding.js";
 import {
   createVoiceFromSample,
   createVoiceModel,
@@ -12,6 +17,7 @@ import {
   synthesizeTTS,
   updateVoiceModel,
 } from "../services/fish.js";
+import { safeAudioExtension } from "../services/upload-registry.js";
 import {
   deleteVoiceRegistryEntry,
   listVoiceRegistry,
@@ -20,10 +26,19 @@ import {
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: config.uploadDir,
-    filename: (_req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
+    destination: (_req, _file, cb) => {
+      fs.mkdirSync(config.uploadDir, { recursive: true });
+      cb(null, config.uploadDir);
+    },
+    filename: (_req, file, cb) => {
+      const ext = safeAudioExtension(decodeUploadFilename(file.originalname));
+      cb(null, `${newId("voice")}${ext}`);
+    },
   }),
-  limits: { fileSize: config.maxAudioFileSizeMb * 1024 * 1024 },
+  limits: {
+    fileSize: config.maxAudioFileSizeMb * 1024 * 1024,
+    files: config.maxReferenceFiles,
+  },
 });
 
 export const voicesRouter = Router();
@@ -99,7 +114,12 @@ voicesRouter.post("/create-from-sample", async (req, res, next) => {
 });
 
 voicesRouter.post("/create", upload.array("voices[]"), async (req, res, next) => {
+  const fileList = (req.files as Express.Multer.File[] | undefined) ?? [];
   try {
+    if (!fileList.length) {
+      throw new AppError("At least one voice sample file is required", 400);
+    }
+
     const form = new FormData();
     form.append("type", "tts");
     form.append("train_mode", "fast");
@@ -111,7 +131,6 @@ voicesRouter.post("/create", upload.array("voices[]"), async (req, res, next) =>
     if (req.body.generate_sample)
       form.append("generate_sample", String(req.body.generate_sample));
 
-    const files = req.files as Express.Multer.File[];
     const texts = Array.isArray(req.body.texts)
       ? req.body.texts
       : req.body.texts
@@ -123,10 +142,10 @@ voicesRouter.post("/create", upload.array("voices[]"), async (req, res, next) =>
         ? [req.body.tags]
         : [];
 
-    const fileList = files ?? [];
     for (const file of fileList) {
-      const blob = new Blob([await (await import("node:fs/promises")).readFile(file.path)]);
-      form.append("voices", blob, file.originalname);
+      const originalName = decodeUploadFilename(file.originalname);
+      const blob = new Blob([await fsPromises.readFile(file.path)]);
+      form.append("voices", blob, originalName);
     }
     for (let i = 0; i < fileList.length; i++) {
       form.append("texts", texts[i] || `Reference transcript for sample ${i + 1}`);
@@ -146,6 +165,8 @@ voicesRouter.post("/create", upload.array("voices[]"), async (req, res, next) =>
     res.json(result);
   } catch (error) {
     next(error);
+  } finally {
+    await Promise.all(fileList.map((file) => fsPromises.unlink(file.path).catch(() => undefined)));
   }
 });
 
@@ -179,6 +200,7 @@ voicesRouter.delete("/:id", async (req, res, next) => {
 const previewSchema = z.object({
   text: z.string().optional(),
   voice_style: z.string().optional(),
+  fish_model: z.string().optional(),
 });
 
 voicesRouter.post("/:id/preview", async (req, res, next) => {
@@ -192,9 +214,16 @@ voicesRouter.post("/:id/preview", async (req, res, next) => {
         type: "reference_id",
         reference_id: req.params.id,
       },
-      { text: styledText, format: "mp3" }
+      { text: styledText, format: "mp3" },
+      undefined,
+      { fishModel: body.fish_model }
     );
-    res.json({ download_id: result.downloadId, audio_path: result.savedPath, tts_text: styledText });
+    res.json({
+      download_id: result.downloadId,
+      audio_path: result.savedPath,
+      tts_text: styledText,
+      fish_model: result.fishModel,
+    });
   } catch (error) {
     next(error);
   }

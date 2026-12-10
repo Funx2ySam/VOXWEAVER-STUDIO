@@ -20,6 +20,7 @@ async function runHealthChecks(): Promise<HealthSnapshot> {
     try {
       const response = await fetch(`${config.deepseekBaseUrl}/models`, {
         headers: { Authorization: `Bearer ${config.deepseekApiKey}` },
+        signal: AbortSignal.timeout(config.healthTimeoutMs),
       });
       deepseekOk = response.ok;
       deepseekMessage = response.ok ? "DeepSeek API reachable" : `DeepSeek error ${response.status}`;

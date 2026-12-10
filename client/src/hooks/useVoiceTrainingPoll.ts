@@ -12,7 +12,7 @@ export function useVoiceTrainingPoll(
   onReady: (voice: FishVoice) => void,
   onError: (message: string) => void
 ) {
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onUpdateRef = useRef(onUpdate);
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
@@ -24,27 +24,42 @@ export function useVoiceTrainingPoll(
   useEffect(() => {
     if (!modelId) return;
 
+    let cancelled = false;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      pollRef.current = setTimeout(() => void poll(), 3000);
+    };
+
     const poll = async () => {
       try {
-        const voice = await apiFetch<FishVoice>(`/voices/${modelId}`);
+        const voice = await apiFetch<FishVoice>(`/voices/${encodeURIComponent(modelId)}`);
+        if (cancelled) return;
         const state = voice.state ?? "unknown";
         onUpdateRef.current(state);
-        if (state === "trained" || state === "failed") {
-          if (pollRef.current) clearInterval(pollRef.current);
-          if (state === "trained") onReadyRef.current(voice);
-          if (state === "failed") onErrorRef.current("Voice training failed");
+        if (state === "trained") {
+          onReadyRef.current(voice);
+          return;
         }
+        if (state === "failed") {
+          onErrorRef.current("Voice training failed");
+          return;
+        }
+        scheduleNext();
       } catch (e) {
-        if (pollRef.current) clearInterval(pollRef.current);
+        if (cancelled) return;
         onErrorRef.current(e instanceof Error ? e.message : String(e));
       }
     };
 
     void poll();
-    pollRef.current = setInterval(() => void poll(), 3000);
 
     return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
+      cancelled = true;
+      if (pollRef.current) {
+        clearTimeout(pollRef.current);
+        pollRef.current = null;
+      }
     };
   }, [modelId]);
 }

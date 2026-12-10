@@ -2,9 +2,15 @@ import path from "node:path";
 import type { VoiceRegistryEntry } from "@voxweaver/shared";
 import { config } from "../config.js";
 import { listJsonFiles, newId, readJsonFile, writeJsonFile } from "../storage/filesystem.js";
+import { assertSafeId } from "../utils/path-security.js";
 import { getVoice } from "./fish.js";
 
 const registryDir = () => path.join(config.outputDir, "voice-registry");
+
+function registryEntryPath(id: string): string {
+  assertSafeId(id, "registry entry id");
+  return path.join(registryDir(), `${id}.json`);
+}
 
 const VOICE_STATE_CACHE_TTL_MS = 60_000;
 const voiceStateCache = new Map<
@@ -31,40 +37,13 @@ function sortByCreatedDesc(items: VoiceRegistryEntry[]): VoiceRegistryEntry[] {
   return [...items].sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
-/** Keep the newest entry per role_id; remove older duplicates from disk. */
-async function dedupeRoleEntries(items: VoiceRegistryEntry[]): Promise<VoiceRegistryEntry[]> {
-  const latestByRole = new Map<string, VoiceRegistryEntry>();
-  for (const item of items) {
-    if (!item.role_id) continue;
-    const prev = latestByRole.get(item.role_id);
-    if (!prev || item.created_at > prev.created_at) latestByRole.set(item.role_id, item);
-  }
-
-  const keepIds = new Set<string>();
-  for (const item of items) {
-    if (!item.role_id) {
-      keepIds.add(item.id);
-      continue;
-    }
-    if (latestByRole.get(item.role_id)?.id === item.id) keepIds.add(item.id);
-  }
-
-  await Promise.all(
-    items
-      .filter((item) => !keepIds.has(item.id))
-      .map((item) => deleteVoiceRegistryEntry(item.id))
-  );
-
-  return sortByCreatedDesc(items.filter((item) => keepIds.has(item.id)));
-}
-
 export async function saveVoiceRegistryEntry(
   partial: Omit<VoiceRegistryEntry, "id" | "created_at"> & { id?: string }
 ): Promise<VoiceRegistryEntry> {
-  if (partial.role_id) {
+  if (partial.model_id) {
     const existing = await listJsonFiles<VoiceRegistryEntry>(registryDir());
     const match = existing
-      .filter((item) => item.role_id === partial.role_id)
+      .filter((item) => item.model_id === partial.model_id)
       .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
     if (match) {
       const updated: VoiceRegistryEntry = {
@@ -73,13 +52,15 @@ export async function saveVoiceRegistryEntry(
         id: match.id,
         created_at: match.created_at,
       };
-      await writeJsonFile(path.join(registryDir(), `${updated.id}.json`), updated);
-      if (updated.model_id) {
+      await writeJsonFile(registryEntryPath(updated.id), updated);
+      if (!needsStateRefresh(updated.state)) {
         voiceStateCache.set(updated.model_id, {
           state: updated.state,
           title: updated.title,
           fetchedAt: Date.now(),
         });
+      } else {
+        voiceStateCache.delete(updated.model_id);
       }
       return updated;
     }
@@ -90,19 +71,21 @@ export async function saveVoiceRegistryEntry(
     id: partial.id ?? newId("vreg"),
     created_at: new Date().toISOString(),
   };
-  await writeJsonFile(path.join(registryDir(), `${entry.id}.json`), entry);
-  if (entry.model_id) {
+  await writeJsonFile(registryEntryPath(entry.id), entry);
+  if (entry.model_id && !needsStateRefresh(entry.state)) {
     voiceStateCache.set(entry.model_id, {
       state: entry.state,
       title: entry.title,
       fetchedAt: Date.now(),
     });
+  } else if (entry.model_id) {
+    voiceStateCache.delete(entry.model_id);
   }
   return entry;
 }
 
 export async function listVoiceRegistry(enrichState = false): Promise<VoiceRegistryEntry[]> {
-  const items = await dedupeRoleEntries(await listJsonFiles<VoiceRegistryEntry>(registryDir()));
+  const items = sortByCreatedDesc(await listJsonFiles<VoiceRegistryEntry>(registryDir()));
   if (!enrichState) return items;
 
   return Promise.all(
@@ -110,11 +93,17 @@ export async function listVoiceRegistry(enrichState = false): Promise<VoiceRegis
       if (!needsStateRefresh(item.state)) return item;
       try {
         const fish = await fetchVoiceState(item.model_id);
-        return {
+        const nextState = fish.state ?? item.state;
+        const nextTitle = item.title || fish.title || item.model_id;
+        const updated: VoiceRegistryEntry = {
           ...item,
-          state: fish.state ?? item.state,
-          title: item.title || fish.title || item.model_id,
+          state: nextState,
+          title: nextTitle,
         };
+        if (nextState !== item.state || nextTitle !== item.title) {
+          await writeJsonFile(registryEntryPath(updated.id), updated).catch(() => undefined);
+        }
+        return updated;
       } catch {
         return item;
       }
@@ -123,11 +112,11 @@ export async function listVoiceRegistry(enrichState = false): Promise<VoiceRegis
 }
 
 export async function getVoiceRegistryEntry(id: string): Promise<VoiceRegistryEntry | null> {
-  return readJsonFile<VoiceRegistryEntry>(path.join(registryDir(), `${id}.json`));
+  return readJsonFile<VoiceRegistryEntry>(registryEntryPath(id));
 }
 
 export async function deleteVoiceRegistryEntry(id: string): Promise<boolean> {
-  const filePath = path.join(registryDir(), `${id}.json`);
+  const filePath = registryEntryPath(id);
   try {
     const entry = await getVoiceRegistryEntry(id);
     if (!entry) return false;

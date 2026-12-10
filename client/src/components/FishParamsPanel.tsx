@@ -57,9 +57,10 @@ const PRESETS: Record<(typeof PRESET_KEYS)[number], Partial<FishTTSRequest>> = {
 type Props = {
   params: FishTTSRequest;
   onChange: (params: FishTTSRequest) => void;
+  fishModel?: string;
 };
 
-export function FishParamsPanel({ params, onChange }: Props) {
+export function FishParamsPanel({ params, onChange, fishModel = "s2.1-pro-free" }: Props) {
   const { t } = useI18n();
   const update = (patch: Partial<FishTTSRequest>) => onChange({ ...params, ...patch });
   const updateProsody = (patch: Partial<NonNullable<FishTTSRequest["prosody"]>>) =>
@@ -68,7 +69,7 @@ export function FishParamsPanel({ params, onChange }: Props) {
   return (
     <details className="card collapsible-panel">
       <summary className="collapsible-summary">
-        <span className="collapsible-title">{t("fish.title")}</span>
+        <span className="collapsible-title">{t("fish.title", { model: fishModel })}</span>
         <span className="collapsible-hint">{t("common.expandParams")}</span>
       </summary>
       <div className="collapsible-body">

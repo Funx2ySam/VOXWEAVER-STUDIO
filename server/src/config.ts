@@ -1,6 +1,15 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
+import {
+  DEFAULT_FISH_MODEL,
+  FISH_MODEL_MAP,
+  isKnownFishModel,
+  resolveEnabledFishModels,
+  type FishModelId,
+  type FishModelSpec,
+} from "@voxweaver/shared";
+import { AppError } from "./utils/errors.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "../..");
@@ -12,9 +21,17 @@ function env(key: string, fallback = ""): string {
   return process.env[key] ?? fallback;
 }
 
+function positiveInt(key: string, fallback: number): number {
+  const parsed = Number(env(key, String(fallback)));
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
 export const config = {
+  get host() {
+    return env("HOST", "127.0.0.1");
+  },
   get port() {
-    return Number(env("PORT", "3001"));
+    return positiveInt("PORT", 3001);
   },
   get clientUrl() {
     return env("CLIENT_URL", "http://localhost:5173");
@@ -28,8 +45,15 @@ export const config = {
   get fishBaseUrl() {
     return env("FISH_BASE_URL", "https://api.fish.audio");
   },
-  get fishTtsModel() {
-    return env("FISH_TTS_MODEL", "s2.1-pro-free");
+  get fishTtsModel(): FishModelId {
+    const raw = env("FISH_TTS_MODEL", DEFAULT_FISH_MODEL).trim();
+    return isKnownFishModel(raw) ? raw : DEFAULT_FISH_MODEL;
+  },
+  get fishEnabledModels(): FishModelId[] {
+    return resolveEnabledFishModels(process.env.FISH_ENABLED_MODELS, this.fishTtsModel);
+  },
+  get fishEnabledModelSpecs(): FishModelSpec[] {
+    return this.fishEnabledModels.map((id) => FISH_MODEL_MAP[id]);
   },
   get deepseekBaseUrl() {
     return env("DEEPSEEK_BASE_URL", "https://api.deepseek.com");
@@ -47,22 +71,46 @@ export const config = {
     return path.resolve(rootDir, env("TEMP_DIR", "temp"));
   },
   get maxTxtFileSizeMb() {
-    return Number(env("MAX_TXT_FILE_SIZE_MB", "10"));
+    return positiveInt("MAX_TXT_FILE_SIZE_MB", 10);
   },
   get maxAudioFileSizeMb() {
-    return Number(env("MAX_AUDIO_FILE_SIZE_MB", "50"));
+    return positiveInt("MAX_AUDIO_FILE_SIZE_MB", 50);
   },
   get maxBatchFiles() {
-    return Number(env("MAX_BATCH_FILES", "50"));
+    return positiveInt("MAX_BATCH_FILES", 50);
+  },
+  get maxReferenceFiles() {
+    return positiveInt("MAX_REFERENCE_FILES", 10);
   },
   get maxParallelTts() {
-    return Number(env("MAX_PARALLEL_TTS", "2"));
+    return positiveInt("MAX_PARALLEL_TTS", 2);
   },
   get maxParallelAi() {
-    return Number(env("MAX_PARALLEL_AI", "2"));
+    return positiveInt("MAX_PARALLEL_AI", 2);
+  },
+  get requestTimeoutMs() {
+    return positiveInt("REQUEST_TIMEOUT_MS", 120_000);
+  },
+  get healthTimeoutMs() {
+    return positiveInt("HEALTH_TIMEOUT_MS", 15_000);
   },
   rootDir,
   get isTest() {
     return process.env.NODE_ENV === "test" || process.env.VITEST === "true";
   },
 };
+
+export function resolveAllowedFishModel(requested?: string): FishModelId {
+  if (!requested || !requested.trim()) {
+    return config.fishTtsModel;
+  }
+  const normalized = requested.trim();
+  const allowed = config.fishEnabledModels;
+  if (!isKnownFishModel(normalized) || !allowed.includes(normalized)) {
+    throw new AppError(
+      `Fish model "${normalized}" is not enabled on this server. Allowed models: ${allowed.join(", ")}`,
+      400
+    );
+  }
+  return normalized;
+}

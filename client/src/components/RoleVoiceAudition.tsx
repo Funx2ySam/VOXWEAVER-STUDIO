@@ -22,6 +22,7 @@ type Props = {
   voiceStyle?: string;
   sampleText: string;
   fishParams: FishTTSRequest;
+  fishModel?: string;
   binding: VoiceBinding;
   phase: RoleVoicePhase;
   lastDownloadId?: string;
@@ -40,6 +41,7 @@ export function RoleVoiceAudition({
   voiceStyle,
   sampleText,
   fishParams,
+  fishModel,
   binding,
   phase,
   lastDownloadId,
@@ -56,6 +58,8 @@ export function RoleVoiceAudition({
   const [error, setError] = useState("");
   const [trainingState, setTrainingState] = useState("");
   const [pendingModelId, setPendingModelId] = useState<string | null>(null);
+  const [pendingTitle, setPendingTitle] = useState<string | null>(null);
+  const [auditionedText, setAuditionedText] = useState<string | null>(null);
   const [showManual, setShowManual] = useState(phase === "manual");
 
   const lockingModelId = phase === "locking" ? pendingModelId : null;
@@ -65,15 +69,17 @@ export function RoleVoiceAudition({
     setTrainingState,
     (voice) => {
       if (!voice._id) return;
+      const resolvedTitle = pendingTitle ?? lockedTitle ?? `${roleName} · VoxWeaver`;
       onLocked({
         type: "persistent_clone",
         model_id: voice._id,
-        title: lockedTitle ?? `${roleName} clone`,
+        title: resolvedTitle,
         state: "trained",
-        label: lockedTitle ?? `${roleName} clone`,
+        label: resolvedTitle,
       });
       onPhaseChange("locked");
       setPendingModelId(null);
+      setPendingTitle(null);
       setLoading("");
     },
     (message) => {
@@ -96,11 +102,14 @@ export function RoleVoiceAudition({
       const result = await synthesizeViaApi(
         ttsText,
         { type: "default", label: t("common.defaultFishVoice") },
-        fishParams
+        fishParams,
+        undefined,
+        fishModel
       );
       const store = usePendingAudioStore.getState();
       if (lastDownloadId) store.unregister(lastDownloadId);
       store.register(result.download_id, sampleText, "studio", { reset: true });
+      setAuditionedText(sampleText);
       onPreview(result.download_id);
       onBindingChange({ type: "default", label: t("common.defaultFishVoice") });
       if (phase !== "manual") onPhaseChange("audition");
@@ -116,7 +125,8 @@ export function RoleVoiceAudition({
       setError(t("roleVoice.previewBeforeLock"));
       return;
     }
-    if (!sampleText.trim()) {
+    const transcriptSource = auditionedText ?? sampleText;
+    if (!transcriptSource.trim()) {
       setError(t("roleVoice.sampleRequired"));
       return;
     }
@@ -130,7 +140,7 @@ export function RoleVoiceAudition({
         body: JSON.stringify({
           download_id: lastDownloadId,
           title,
-          transcript: stripRoleStylePrefix(sampleText),
+          transcript: stripRoleStylePrefix(transcriptSource),
           description: `Locked role voice for ${roleName} (${roleId})`,
           role_id: roleId,
           role_name: roleName,
@@ -140,6 +150,7 @@ export function RoleVoiceAudition({
       });
       if (!result._id) throw new Error(t("roleVoice.noModelId"));
       setPendingModelId(result._id);
+      setPendingTitle(title);
       setTrainingState(result.state ?? "training");
       onPhaseChange("locking");
       if (result.state === "trained") {

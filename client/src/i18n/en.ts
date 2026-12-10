@@ -1,6 +1,10 @@
 import type { zh } from "./zh";
 
-export const en: Record<keyof typeof zh, (typeof zh)[keyof typeof zh]> = {
+type DeepStringRecord<T> = {
+  [K in keyof T]: T[K] extends string ? string : DeepStringRecord<T[K]>;
+};
+
+export const en: DeepStringRecord<typeof zh> = {
   app: {
     title: "VoxWeaver Studio",
   },
@@ -176,7 +180,11 @@ export const en: Record<keyof typeof zh, (typeof zh)[keyof typeof zh]> = {
   },
   settings: {
     title: "Settings & Health",
-    fishModel: "Fish model:",
+    fishModel: "Fish default model:",
+    fishEnabledModels: "Enabled Fish models",
+    fishCapabilities: "Capabilities",
+    fishScopedTags: "Scoped tags (<whisper>/<emphasis>)",
+    fishNativeSpeakers: "Native multi-speaker (up to {max} roles)",
     deepseekDefault: "DeepSeek default:",
     fish: "Fish",
     deepseek: "DeepSeek",
@@ -203,7 +211,17 @@ export const en: Record<keyof typeof zh, (typeof zh)[keyof typeof zh]> = {
     promptsReset: "Prompts restored to defaults",
   },
   fish: {
-    title: "Fish TTS Parameters (s2.1-pro-free)",
+    title: "Fish TTS Parameters ({model})",
+    modelLabel: "Fish Model",
+    tierFree: "Free",
+    tierPaid: "Paid",
+    tierLegacy: "Legacy",
+    useProjectDefault: "Use project default ({model})",
+    strategyLabel: "Multi-role synthesis strategy",
+    strategySegmented: "Segmented TTS + FFmpeg merge (mixed models / exact pauses / per-segment retry)",
+    strategyNativeDialogue: "Native multi-speaker dialogue (single request <|speaker:N|>; requires reference_id or trained clone per role)",
+    nativeDialogueScript: "Native dialogue script (<|speaker:N|>)",
+    scopedTagsHint: "Scoped word-level tags & director cues enabled for this model",
     presets: {
       highQualityNarration: "High-quality narration",
       quickPreview: "Quick preview",

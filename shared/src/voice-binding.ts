@@ -38,8 +38,8 @@ export function applyVoiceBindingToFishRequest(
 
   if (resolved.reference_id) {
     request.reference_id = resolved.reference_id;
-  } else if (binding.type === "default") {
-    request.reference_id = undefined;
+  } else if (binding.type === "default" || binding.type === "instant_clone") {
+    delete request.reference_id;
   }
 
   return { request, route: resolved.route };

@@ -4,12 +4,15 @@ import msgpack from "msgpack-lite";
 import {
   applyVoiceBindingToFishRequest,
   assertVoiceBindingReady,
+  FISH_MODEL_MAP,
+  type FishModelId,
   type FishReferenceAudio,
   type FishTTSRequest,
   type VoiceBinding,
 } from "@voxweaver/shared";
-import { config } from "../config.js";
+import { config, resolveAllowedFishModel } from "../config.js";
 import { AppError, mapFishError } from "../utils/errors.js";
+import { assertSafePathSegment } from "../utils/path-security.js";
 import { saveEphemeralAudio } from "./audio-storage.js";
 import { resolveUploadPath } from "./upload-registry.js";
 
@@ -17,24 +20,55 @@ export type FishTTSResult = {
   audio: Buffer;
   savedPath: string;
   downloadId: string;
+  fishModel: FishModelId;
 };
 
-function fishHeaders(contentType: string): Record<string, string> {
+function requireFishAuthHeader(): Record<string, string> {
   if (!config.fishApiKey) {
     throw new AppError("FISH_API_KEY is not configured", 401);
   }
   return {
     Authorization: `Bearer ${config.fishApiKey}`,
-    "Content-Type": contentType,
-    model: config.fishTtsModel,
   };
 }
 
-async function callFishTTS(body: Buffer | string, contentType: string): Promise<Buffer> {
-  const response = await fetch(`${config.fishBaseUrl}/v1/tts`, {
+function fishHeaders(contentType: string, modelId: FishModelId): Record<string, string> {
+  return {
+    ...requireFishAuthHeader(),
+    "Content-Type": contentType,
+    model: modelId,
+  };
+}
+
+function voiceModelUrl(id: string): string {
+  assertSafePathSegment(id, "voice id");
+  return `${config.fishBaseUrl}/model/${encodeURIComponent(id)}`;
+}
+
+async function fishFetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    const cause =
+      error instanceof Error && "cause" in error && error.cause instanceof Error
+        ? (error.cause as Error & { code?: string }).code || error.cause.message
+        : error instanceof Error
+          ? error.message
+          : String(error);
+    throw new AppError(`Failed to reach Fish API (${cause})`, 502);
+  }
+}
+
+async function callFishTTS(
+  body: Buffer | string,
+  contentType: string,
+  modelId: FishModelId
+): Promise<Buffer> {
+  const response = await fishFetch(`${config.fishBaseUrl}/v1/tts`, {
     method: "POST",
-    headers: fishHeaders(contentType),
+    headers: fishHeaders(contentType, modelId),
     body: typeof body === "string" ? body : new Uint8Array(body),
+    signal: AbortSignal.timeout(config.requestTimeoutMs),
   });
 
   if (!response.ok) {
@@ -49,6 +83,11 @@ async function callFishTTS(body: Buffer | string, contentType: string): Promise<
 export function buildFishPayload(request: FishTTSRequest): Record<string, unknown> {
   const payload: Record<string, unknown> = { ...request };
   delete payload.references;
+  for (const key of Object.keys(payload)) {
+    if (payload[key] === undefined) {
+      delete payload[key];
+    }
+  }
   return payload;
 }
 
@@ -57,9 +96,18 @@ export async function synthesizeTTS(
   voiceBinding: VoiceBinding,
   fishParams: Partial<FishTTSRequest>,
   references?: FishReferenceAudio[],
-  options?: { persist?: boolean }
+  options?: { persist?: boolean; fishModel?: string }
 ): Promise<FishTTSResult> {
-  assertVoiceBindingReady(voiceBinding);
+  const modelId = resolveAllowedFishModel(options?.fishModel);
+
+  try {
+    assertVoiceBindingReady(voiceBinding);
+  } catch (error) {
+    throw new AppError(
+      error instanceof Error ? error.message : "Voice binding is not ready",
+      400
+    );
+  }
 
   const merged: FishTTSRequest = { ...fishParams, text };
   const { request, route } = applyVoiceBindingToFishRequest(merged, voiceBinding);
@@ -70,17 +118,53 @@ export async function synthesizeTTS(
       throw new AppError("instant_clone requires reference audio files", 400);
     }
     const payload = { ...buildFishPayload(request), references };
-    audio = await callFishTTS(msgpack.encode(payload), "application/msgpack");
+    audio = await callFishTTS(msgpack.encode(payload), "application/msgpack", modelId);
   } else {
-    audio = await callFishTTS(JSON.stringify(buildFishPayload(request)), "application/json");
+    audio = await callFishTTS(JSON.stringify(buildFishPayload(request)), "application/json", modelId);
   }
 
   const ext = request.format ?? "mp3";
   if (options?.persist === false) {
-    return { audio, savedPath: "", downloadId: "" };
+    return { audio, savedPath: "", downloadId: "", fishModel: modelId };
   }
   const { downloadId, savedPath } = await saveEphemeralAudio(audio, ext);
-  return { audio, savedPath, downloadId };
+  return { audio, savedPath, downloadId, fishModel: modelId };
+}
+
+export async function synthesizeNativeDialogue(params: {
+  text: string;
+  referenceIds: string[];
+  fishParams: Partial<FishTTSRequest>;
+  fishModel?: string;
+  persist?: boolean;
+}): Promise<FishTTSResult> {
+  const modelId = resolveAllowedFishModel(params.fishModel);
+  const spec = FISH_MODEL_MAP[modelId];
+  if (!spec.supportsNativeMultiSpeaker) {
+    throw new AppError(`Fish model "${modelId}" does not support native multi-speaker dialogue`, 400);
+  }
+  if (!params.referenceIds.length) {
+    throw new AppError("Native multi-speaker dialogue requires at least one reference_id", 400);
+  }
+
+  const request: FishTTSRequest = {
+    ...params.fishParams,
+    text: params.text,
+    reference_id: params.referenceIds,
+  };
+
+  const audio = await callFishTTS(
+    JSON.stringify(buildFishPayload(request)),
+    "application/json",
+    modelId
+  );
+
+  const ext = request.format ?? "mp3";
+  if (params.persist === false) {
+    return { audio, savedPath: "", downloadId: "", fishModel: modelId };
+  }
+  const { downloadId, savedPath } = await saveEphemeralAudio(audio, ext);
+  return { audio, savedPath, downloadId, fishModel: modelId };
 }
 
 export async function loadInstantCloneReferences(
@@ -111,8 +195,9 @@ export async function loadReferenceAudio(
 
 export async function listVoices(query: Record<string, string>): Promise<unknown> {
   const params = new URLSearchParams(query);
-  const response = await fetch(`${config.fishBaseUrl}/model?${params}`, {
-    headers: { Authorization: `Bearer ${config.fishApiKey}` },
+  const response = await fishFetch(`${config.fishBaseUrl}/model?${params}`, {
+    headers: requireFishAuthHeader(),
+    signal: AbortSignal.timeout(config.requestTimeoutMs),
   });
   if (!response.ok) {
     throw mapFishError(response.status, await response.text());
@@ -121,8 +206,9 @@ export async function listVoices(query: Record<string, string>): Promise<unknown
 }
 
 export async function getVoice(id: string): Promise<unknown> {
-  const response = await fetch(`${config.fishBaseUrl}/model/${id}`, {
-    headers: { Authorization: `Bearer ${config.fishApiKey}` },
+  const response = await fishFetch(voiceModelUrl(id), {
+    headers: requireFishAuthHeader(),
+    signal: AbortSignal.timeout(config.requestTimeoutMs),
   });
   if (!response.ok) {
     throw mapFishError(response.status, await response.text());
@@ -162,12 +248,11 @@ export async function createVoiceFromSample(params: {
 }
 
 export async function createVoiceModel(formData: FormData): Promise<unknown> {
-  const response = await fetch(`${config.fishBaseUrl}/model`, {
+  const response = await fishFetch(`${config.fishBaseUrl}/model`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${config.fishApiKey}`,
-    },
+    headers: requireFishAuthHeader(),
     body: formData,
+    signal: AbortSignal.timeout(config.requestTimeoutMs),
   });
   if (!response.ok) {
     throw mapFishError(response.status, await response.text());
@@ -176,13 +261,14 @@ export async function createVoiceModel(formData: FormData): Promise<unknown> {
 }
 
 export async function updateVoiceModel(id: string, body: unknown): Promise<unknown> {
-  const response = await fetch(`${config.fishBaseUrl}/model/${id}`, {
+  const response = await fishFetch(voiceModelUrl(id), {
     method: "PATCH",
     headers: {
-      Authorization: `Bearer ${config.fishApiKey}`,
+      ...requireFishAuthHeader(),
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(config.requestTimeoutMs),
   });
   if (!response.ok) {
     throw mapFishError(response.status, await response.text());
@@ -191,9 +277,10 @@ export async function updateVoiceModel(id: string, body: unknown): Promise<unkno
 }
 
 export async function deleteVoiceModel(id: string): Promise<void> {
-  const response = await fetch(`${config.fishBaseUrl}/model/${id}`, {
+  const response = await fishFetch(voiceModelUrl(id), {
     method: "DELETE",
-    headers: { Authorization: `Bearer ${config.fishApiKey}` },
+    headers: requireFishAuthHeader(),
+    signal: AbortSignal.timeout(config.requestTimeoutMs),
   });
   if (!response.ok) {
     throw mapFishError(response.status, await response.text());
@@ -207,6 +294,7 @@ export async function checkFishHealth(): Promise<{ ok: boolean; message: string 
   try {
     const response = await fetch(`${config.fishBaseUrl}/model?page_size=1`, {
       headers: { Authorization: `Bearer ${config.fishApiKey}` },
+      signal: AbortSignal.timeout(config.healthTimeoutMs),
     });
     return {
       ok: response.ok,

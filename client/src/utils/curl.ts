@@ -1,6 +1,15 @@
 import type { FishTTSRequest } from "@voxweaver/shared";
 
-export function buildFishCurl(text: string, fishParams: Partial<FishTTSRequest>, referenceId?: string): string {
+function escapeSingleQuotes(value: string): string {
+  return value.replace(/'/g, "'\\''");
+}
+
+export function buildFishCurl(
+  text: string,
+  fishParams: Partial<FishTTSRequest>,
+  referenceId?: string,
+  fishModel = "s2.1-pro-free"
+): string {
   const payload = {
     text,
     reference_id: referenceId,
@@ -24,6 +33,6 @@ export function buildFishCurl(text: string, fishParams: Partial<FishTTSRequest>,
   --url https://api.fish.audio/v1/tts \\
   --header "Authorization: Bearer <your-fish-api-key-from-server-env>" \\
   --header "Content-Type: application/json" \\
-  --header "model: s2.1-pro-free" \\
-  --data '${JSON.stringify(payload, null, 2)}'`;
+  --header "model: ${fishModel}" \\
+  --data '${escapeSingleQuotes(JSON.stringify(payload, null, 2))}'`;
 }

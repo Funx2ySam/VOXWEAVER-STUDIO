@@ -36,4 +36,16 @@ describe("path-security", () => {
     await writeFileSafe(audioPath, Buffer.from("x"));
     expect(resolveDownloadFile(id, "..", "history", "leak.json")).toBeNull();
   });
+
+  it("resolveWithinRoot blocks symlink escaping root", async () => {
+    const root = path.join(config.tempDir, "symlink-root");
+    await fs.mkdir(root, { recursive: true });
+    const outside = path.join(config.tempDir, "symlink-outside.txt");
+    await writeFileSafe(outside, "secret");
+    const linkPath = path.join(root, "escape.txt");
+    await fs.unlink(linkPath).catch(() => undefined);
+    await fs.symlink(outside, linkPath);
+
+    expect(resolveWithinRoot(root, "escape.txt")).toBeNull();
+  });
 });

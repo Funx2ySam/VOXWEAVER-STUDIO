@@ -1,4 +1,5 @@
 export * from "./types.js";
+export * from "./fish-models.js";
 export * from "./schemas.js";
 export * from "./ai-prompts.js";
 export * from "./project-builder.js";

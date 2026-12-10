@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { AiOptimizedProject, FishTTSRequest, ProjectCoverageReport, VoiceBinding } from "@voxweaver/shared";
 import { buildProjectCoverageReport, defaultFishParams } from "@voxweaver/shared";
+import { FishModelSelect } from "../components/FishModelSelect";
 import { FishParamsPanel } from "../components/FishParamsPanel";
 import { SegmentTaskQueue } from "../components/SegmentTaskQueue";
 import { RoleVoiceAudition, type RoleVoicePhase } from "../components/RoleVoiceAudition";
@@ -8,6 +9,7 @@ import { useSegmentTaskQueues } from "../hooks/useSegmentTaskQueues";
 import { TrackedDownloadLink } from "../components/TrackedDownloadLink";
 import { useI18n } from "../i18n";
 import { usePendingAudioStore } from "../stores/pending-audio";
+import { useSettingsStore } from "../stores/settings";
 import { apiFetch, audioDownloadUrl, downloadUrl } from "../utils/api";
 
 type StudioGenerateResult = {
@@ -15,6 +17,8 @@ type StudioGenerateResult = {
   merged?: { mergedPath: string; downloadId: string };
   projectId: string;
   exports?: Record<string, string>;
+  merge_error?: string;
+  native_dialogue_script?: string;
 };
 
 type RoleAuditionState = {
@@ -49,11 +53,15 @@ function mergeRoleState(
 
 export function StudioPage() {
   const { t } = useI18n();
+  const { fishModel, fishModelSpecs, load, setFishModel } = useSettingsStore();
   const defaultVoiceLabel = t("common.defaultFishVoice");
   const defaultSampleText = t("studio.defaultSampleText");
 
   const [splitModel, setSplitModel] = useState("deepseek-v4-pro");
   const [autoReview, setAutoReview] = useState(false);
+  const [synthesisStrategy, setSynthesisStrategy] = useState<"segmented" | "native_dialogue">("segmented");
+  const [roleFishModels, setRoleFishModels] = useState<Record<string, string>>({});
+  const [nativeDialogueScript, setNativeDialogueScript] = useState<string | null>(null);
   const [coverage, setCoverage] = useState<{
     before?: ProjectCoverageReport;
     after?: ProjectCoverageReport;
@@ -66,8 +74,13 @@ export function StudioPage() {
   const [fishParams, setFishParams] = useState<FishTTSRequest>({ ...defaultFishParams, text: "" });
   const [studioProjectId, setStudioProjectId] = useState<string | null>(null);
   const [exportsReady, setExportsReady] = useState(false);
+  const [audioVersion, setAudioVersion] = useState(0);
   const [loading, setLoading] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const assertRoleBindingsReady = (bindings: Record<string, VoiceBinding>) => {
     for (const [roleId, binding] of Object.entries(bindings)) {
@@ -115,6 +128,7 @@ export function StudioPage() {
         original_text: text,
         project: currentProject,
         model: splitModel,
+        fish_model: fishModel,
       }),
     });
     applyProject(result.project, base);
@@ -128,12 +142,14 @@ export function StudioPage() {
     setStudioProjectId(null);
     queues.resetQueues();
     setExportsReady(false);
+    setNativeDialogueScript(null);
+    setRoleFishModels({});
     setCoverage(null);
     try {
       const result = await apiFetch<{ project: AiOptimizedProject }>("/ai/optimize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, mode: "multi_role", model: splitModel }),
+        body: JSON.stringify({ text, mode: "multi_role", model: splitModel, fish_model: fishModel }),
       });
       const roleState = applyProject(result.project, undefined, true);
       const before = buildProjectCoverageReport(text, result.project);
@@ -173,6 +189,14 @@ export function StudioPage() {
     setError("");
     try {
       assertRoleBindingsReady(roleBindings);
+      const effectiveStrategy = mode === "final" ? synthesisStrategy : "segmented";
+      const activeRoleModels: Record<string, string> = {};
+      if (effectiveStrategy === "segmented") {
+        for (const [roleId, overrideModel] of Object.entries(roleFishModels)) {
+          if (overrideModel) activeRoleModels[roleId] = overrideModel;
+        }
+      }
+
       const result = await apiFetch<StudioGenerateResult>("/segments/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -183,12 +207,19 @@ export function StudioPage() {
           mode,
           segment_ids: segmentIds,
           project_id: studioProjectId ?? undefined,
+          fish_model: fishModel,
+          role_fish_models: Object.keys(activeRoleModels).length ? activeRoleModels : undefined,
+          synthesis_strategy: effectiveStrategy,
         }),
       });
 
       const projectId = result.projectId;
       setStudioProjectId((prev) => prev ?? projectId);
-      queues.upsertTasks(mode, result.tasks);
+      setAudioVersion((v) => v + 1);
+      if (result.tasks.length > 0) {
+        queues.upsertTasks(mode, result.tasks);
+      }
+      setNativeDialogueScript(result.native_dialogue_script ?? null);
 
       const pending = usePendingAudioStore.getState();
       for (const task of result.tasks) {
@@ -199,6 +230,9 @@ export function StudioPage() {
       if (mode === "final" && result.exports) {
         pending.register(`${projectId}:merged.mp3`, mergedLabel, "studio", { reset: true });
         setExportsReady(true);
+      } else if (mode === "final" && result.merge_error) {
+        setExportsReady(false);
+        setError(result.merge_error);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -222,6 +256,17 @@ export function StudioPage() {
             <option value="deepseek-v4-flash">{t("studio.splitModelFlash")}</option>
           </select>
         </div>
+        <FishModelSelect value={fishModel} onChange={setFishModel} />
+        <div className="field">
+          <label>{t("fish.strategyLabel")}</label>
+          <select
+            value={synthesisStrategy}
+            onChange={(e) => setSynthesisStrategy(e.target.value as "segmented" | "native_dialogue")}
+          >
+            <option value="segmented">{t("fish.strategySegmented")}</option>
+            <option value="native_dialogue">{t("fish.strategyNativeDialogue")}</option>
+          </select>
+        </div>
         <div className="field inline-field">
           <label>
             <input
@@ -239,10 +284,10 @@ export function StudioPage() {
           <button type="button" className="btn secondary" onClick={runReview} disabled={!project || !!loading}>
             {t("studio.aiReview")}
           </button>
-          <button type="button" className="btn secondary" onClick={() => generate("preview")} disabled={!project}>
+          <button type="button" className="btn secondary" onClick={() => generate("preview")} disabled={!project || !!loading}>
             {t("studio.previewQueue")}
           </button>
-          <button type="button" className="btn" onClick={() => generate("final")} disabled={!project}>
+          <button type="button" className="btn" onClick={() => generate("final")} disabled={!project || !!loading}>
             {t("studio.finalQueue")}
           </button>
         </div>
@@ -275,7 +320,7 @@ export function StudioPage() {
         )}
       </div>
 
-      <FishParamsPanel params={fishParams} onChange={setFishParams} />
+      <FishParamsPanel params={fishParams} onChange={setFishParams} fishModel={fishModel} />
 
       {project && (
         <>
@@ -287,15 +332,39 @@ export function StudioPage() {
                   <th>{t("common.name")}</th>
                   <th>{t("common.type")}</th>
                   <th>{t("common.style")}</th>
+                  <th>{t("fish.modelLabel")}</th>
                   <th>{t("studio.voice")}</th>
                 </tr>
               </thead>
               <tbody>
-                {project.roles.map((role) => (
+                {project.roles.map((role) => {
+                  const currentBinding = roleBindings[role.role_id];
+                  const lockedTitle =
+                    currentBinding?.type === "persistent_clone" ? currentBinding.title : undefined;
+                  return (
                   <tr key={role.role_id}>
                     <td>{role.role_name}</td>
                     <td>{role.role_type}</td>
                     <td>{role.suggested_voice_style}</td>
+                    <td>
+                      <select
+                        value={roleFishModels[role.role_id] ?? ""}
+                        disabled={synthesisStrategy === "native_dialogue"}
+                        onChange={(e) =>
+                          setRoleFishModels((prev) => ({
+                            ...prev,
+                            [role.role_id]: e.target.value,
+                          }))
+                        }
+                      >
+                        <option value="">{t("fish.useProjectDefault", { model: fishModel })}</option>
+                        {fishModelSpecs.map((spec) => (
+                          <option key={spec.id} value={spec.id}>
+                            {spec.label} ({spec.id})
+                          </option>
+                        ))}
+                      </select>
+                    </td>
                     <td>
                       <RoleVoiceAudition
                         roleId={role.role_id}
@@ -307,16 +376,13 @@ export function StudioPage() {
                           defaultSampleText
                         }
                         fishParams={fishParams}
+                        fishModel={roleFishModels[role.role_id] || fishModel}
                         binding={
-                          roleBindings[role.role_id] ?? { type: "default", label: defaultVoiceLabel }
+                          currentBinding ?? { type: "default", label: defaultVoiceLabel }
                         }
                         phase={roleAuditions[role.role_id]?.phase ?? "audition"}
                         lastDownloadId={roleAuditions[role.role_id]?.lastDownloadId}
-                        lockedTitle={
-                          roleBindings[role.role_id]?.type === "persistent_clone"
-                            ? roleBindings[role.role_id].title
-                            : undefined
-                        }
+                        lockedTitle={lockedTitle}
                         onSampleTextChange={(sample) =>
                           setRoleAuditions((prev) => ({
                             ...prev,
@@ -389,7 +455,8 @@ export function StudioPage() {
                       />
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -437,6 +504,7 @@ export function StudioPage() {
                         <button
                           type="button"
                           className="btn secondary"
+                          disabled={!!loading}
                           onClick={() => generate("preview", [seg.segment_id])}
                         >
                           {t("studio.preview")}
@@ -454,6 +522,8 @@ export function StudioPage() {
         title={t("studio.previewQueueTitle")}
         tasks={queues.previewTasks}
         projectId={studioProjectId}
+        cacheKey={audioVersion}
+        disabled={!!loading}
         onRegenerate={(segmentId) => generate("preview", [segmentId])}
       />
 
@@ -461,6 +531,8 @@ export function StudioPage() {
         title={t("studio.finalQueueTitle")}
         tasks={queues.finalTasks}
         projectId={studioProjectId}
+        cacheKey={audioVersion}
+        disabled={!!loading}
         onRegenerate={(segmentId) => generate("final", [segmentId])}
       />
 
@@ -468,7 +540,7 @@ export function StudioPage() {
         <div className="card">
           <h3>{t("studio.mergedOutput")}</h3>
           <p className="status muted small">{t("pendingAudio.ephemeralHint")}</p>
-          <audio controls src={downloadUrl(studioProjectId, "merged.mp3")} />
+          <audio controls src={`${downloadUrl(studioProjectId, "merged.mp3")}?v=${audioVersion}`} />
           <div className="actions">
             <TrackedDownloadLink
               audioKey={`${studioProjectId}:merged.mp3`}
@@ -490,6 +562,17 @@ export function StudioPage() {
               all-segments.zip
             </a>
           </div>
+          {nativeDialogueScript && (
+            <details className="collapsible-panel nested-details">
+              <summary className="collapsible-summary">
+                <span className="collapsible-title">{t("fish.nativeDialogueScript")}</span>
+                <span className="collapsible-hint">{t("common.expand")}</span>
+              </summary>
+              <div className="collapsible-body">
+                <pre className="mono">{nativeDialogueScript}</pre>
+              </div>
+            </details>
+          )}
         </div>
       )}
 

@@ -2,6 +2,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config.js";
 import { AppError } from "../utils/errors.js";
+import {
+  assertSafeId,
+  isSafeId,
+  isSafePathSegment,
+  resolveWithinRoot,
+} from "../utils/path-security.js";
 import { writeJsonFile, readJsonFile } from "../storage/filesystem.js";
 
 const ALLOWED_EXTENSIONS = new Set([".wav", ".mp3", ".opus", ".m4a", ".ogg", ".flac", ".webm"]);
@@ -18,6 +24,7 @@ function registryDir(): string {
 }
 
 function entryPath(fileId: string): string {
+  assertSafeId(fileId, "file_id");
   return path.join(registryDir(), `${fileId}.json`);
 }
 
@@ -43,23 +50,34 @@ export async function registerUpload(
 }
 
 export async function getUploadEntry(fileId: string): Promise<UploadRegistryEntry | null> {
+  if (!isSafeId(fileId)) return null;
   return readJsonFile<UploadRegistryEntry>(entryPath(fileId));
 }
 
 export async function resolveUploadPath(fileId: string): Promise<string> {
+  if (!fileId || !isSafePathSegment(fileId)) {
+    throw new AppError("Invalid file_id", 400);
+  }
+
   const entry = await getUploadEntry(fileId);
   if (entry) {
-    const filePath = path.join(config.uploadDir, entry.stored_filename);
+    const safePath = resolveWithinRoot(config.uploadDir, entry.stored_filename);
+    if (!safePath) {
+      throw new AppError(`Reference audio not found for file_id: ${fileId}`, 404);
+    }
     try {
-      await fs.access(filePath);
-      return filePath;
+      await fs.access(safePath);
+      return safePath;
     } catch {
       throw new AppError(`Reference audio not found for file_id: ${fileId}`, 404);
     }
   }
 
-  // Exact legacy filename on disk (tests / pre-registry uploads) — no fuzzy match.
-  const direct = path.join(config.uploadDir, fileId);
+  // Exact legacy filename on disk (tests / pre-registry uploads) — strictly single segment under uploadDir.
+  const direct = resolveWithinRoot(config.uploadDir, fileId);
+  if (!direct) {
+    throw new AppError(`Reference audio not found for file_id: ${fileId}`, 404);
+  }
   try {
     await fs.access(direct);
     return direct;

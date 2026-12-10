@@ -41,14 +41,15 @@ describe("applyVoiceBindingToFishRequest", () => {
     expect(request.reference_id).toBe("voice-1");
   });
 
-  it("selects msgpack path for instant_clone", () => {
-    const { route } = applyVoiceBindingToFishRequest(
-      { text: "Hello" },
+  it("selects msgpack path for instant_clone and clears stale reference_id", () => {
+    const { request, route } = applyVoiceBindingToFishRequest(
+      { text: "Hello", reference_id: "stale-voice-id" },
       {
         type: "instant_clone",
         references: [{ file_id: "f1", filename: "a.wav", transcript: "hi" }],
       }
     );
     expect(route).toBe("msgpack");
+    expect(request.reference_id).toBeUndefined();
   });
 });

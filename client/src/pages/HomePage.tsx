@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AiOptimizedProject, AiOptimizeMode, FishTTSRequest } from "@voxweaver/shared";
 import { EmotionToolbar } from "../components/EmotionToolbar";
+import { FishModelSelect } from "../components/FishModelSelect";
 import { FishParamsPanel } from "../components/FishParamsPanel";
 import { TrackedDownloadLink } from "../components/TrackedDownloadLink";
 import { VoiceBindingPanel } from "../components/VoiceBindingPanel";
@@ -14,7 +15,8 @@ import { buildFishCurl } from "../utils/curl";
 
 export function HomePage() {
   const { t } = useI18n();
-  const { deepseekModel, defaultFishParams, load, setDeepseekModel } = useSettingsStore();
+  const { deepseekModel, fishModel, defaultFishParams, load, setDeepseekModel, setFishModel } =
+    useSettingsStore();
   const voice = useVoiceBindingState("home");
   const [text, setText] = useState("");
   const [optimizedText, setOptimizedText] = useState("");
@@ -42,7 +44,13 @@ export function HomePage() {
       const result = await apiFetch<{ project: AiOptimizedProject }>("/ai/optimize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, mode: aiMode, custom_prompt: customPrompt, model: deepseekModel }),
+        body: JSON.stringify({
+          text,
+          mode: aiMode,
+          custom_prompt: customPrompt,
+          model: deepseekModel,
+          fish_model: fishModel,
+        }),
       });
       setProject(result.project);
       setOptimizedText(result.project.segments.map((s) => s.tts_text).join("\n\n"));
@@ -66,7 +74,8 @@ export function HomePage() {
         ttsText,
         binding,
         { ...fishParams, text: ttsText },
-        voice.msgpackInputForDirectApi()
+        voice.msgpackInputForDirectApi(),
+        fishModel
       );
       setDownloadId(result.download_id);
       setAudioUrl(downloadUrl(result.download_id));
@@ -82,6 +91,7 @@ export function HomePage() {
 
   const ttsText = optimizedText || text;
   const requestPreview = {
+    fish_model: fishModel,
     text: ttsText,
     voice_binding: voice.binding,
     fish_params: { ...fishParams, text: ttsText },
@@ -106,7 +116,11 @@ export function HomePage() {
             accept=".txt"
             onChange={async (e) => {
               const file = e.target.files?.[0];
-              if (file) setText(await file.text());
+              if (file) {
+                setText(await file.text());
+                setOptimizedText("");
+                setProject(null);
+              }
             }}
           />
         </div>
@@ -137,6 +151,7 @@ export function HomePage() {
             </select>
           </div>
         </div>
+        <FishModelSelect value={fishModel} onChange={setFishModel} />
         {aiMode === "custom" && (
           <div className="field">
             <label>{t("home.customPrompt")}</label>
@@ -161,7 +176,7 @@ export function HomePage() {
 
       <div className="card">
         <h3>{t("home.optimizedTtsText")}</h3>
-        <EmotionToolbar onInsert={insertTag} />
+        <EmotionToolbar onInsert={insertTag} fishModel={fishModel} />
         <div className="field">
           <textarea
             className="textarea-lg"
@@ -175,10 +190,12 @@ export function HomePage() {
             className="btn secondary"
             onClick={() => {
               const blob = new Blob([optimizedText || text], { type: "text/plain" });
+              const url = URL.createObjectURL(blob);
               const a = document.createElement("a");
-              a.href = URL.createObjectURL(blob);
+              a.href = url;
               a.download = "optimized.txt";
               a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
             }}
           >
             {t("home.downloadOptimizedText")}
@@ -186,7 +203,7 @@ export function HomePage() {
         </div>
       </div>
 
-      <FishParamsPanel params={fishParams} onChange={setFishParams} />
+      <FishParamsPanel params={fishParams} onChange={setFishParams} fishModel={fishModel} />
 
       {audioUrl && (
         <div className="card">
@@ -198,7 +215,7 @@ export function HomePage() {
               <TrackedDownloadLink
                 audioKey={downloadId}
                 className="btn"
-                href={audioDownloadUrl(downloadId, ttsText)}
+                href={audioDownloadUrl(downloadId, ttsText, undefined, fishParams.format ?? "mp3")}
               >
                 {t("home.downloadAudio")}
               </TrackedDownloadLink>
@@ -236,7 +253,12 @@ export function HomePage() {
                   buildFishCurl(
                     ttsText,
                     fishParams,
-                    voice.binding.type === "reference_id" ? voice.binding.reference_id : undefined
+                    voice.binding.type === "reference_id"
+                      ? voice.binding.reference_id
+                      : voice.binding.type === "persistent_clone"
+                        ? voice.binding.model_id
+                        : undefined,
+                    fishModel
                   )
                 )
               }

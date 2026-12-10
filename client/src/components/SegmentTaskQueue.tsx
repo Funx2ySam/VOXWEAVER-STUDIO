@@ -9,10 +9,12 @@ type Props = {
   title: string;
   tasks: TaskWithDownload[];
   projectId: string | null;
+  cacheKey?: number;
+  disabled?: boolean;
   onRegenerate?: (segmentId: string) => void;
 };
 
-export function SegmentTaskQueue({ title, tasks, projectId, onRegenerate }: Props) {
+export function SegmentTaskQueue({ title, tasks, projectId, cacheKey = 0, disabled = false, onRegenerate }: Props) {
   const { t } = useI18n();
 
   if (!tasks.length) return null;
@@ -36,6 +38,8 @@ export function SegmentTaskQueue({ title, tasks, projectId, onRegenerate }: Prop
               key={task.task_id}
               task={task}
               projectId={projectId}
+              cacheKey={cacheKey}
+              disabled={disabled}
               onRegenerate={onRegenerate}
               t={t}
             />
@@ -49,17 +53,21 @@ export function SegmentTaskQueue({ title, tasks, projectId, onRegenerate }: Prop
 function SegmentRow({
   task,
   projectId,
+  cacheKey,
+  disabled,
   onRegenerate,
   t,
 }: {
   task: TaskWithDownload;
   projectId: string | null;
+  cacheKey: number;
+  disabled: boolean;
   onRegenerate?: (segmentId: string) => void;
   t: (key: string) => string;
 }) {
   const audioSrc =
     projectId && task.audio_download_path && task.status === "success"
-      ? downloadUrl(projectId, task.audio_download_path)
+      ? `${downloadUrl(projectId, task.audio_download_path)}?v=${cacheKey}`
       : null;
   const downloadHref =
     projectId && task.audio_download_path && task.status === "success"
@@ -86,6 +94,7 @@ function SegmentRow({
           <button
             type="button"
             className="btn secondary"
+            disabled={disabled}
             onClick={() => onRegenerate(task.segment_id)}
           >
             {t("segmentQueue.regenerate")}

@@ -5,8 +5,8 @@ import { ensureDirs } from "./storage/filesystem.js";
 async function main() {
   await ensureDirs();
   const app = createApp();
-  app.listen(config.port, () => {
-    console.log(`VoxWeaver Studio server running on http://localhost:${config.port}`);
+  app.listen(config.port, config.host, () => {
+    console.log(`VoxWeaver Studio server running on http://${config.host}:${config.port}`);
   });
 }
 

@@ -27,8 +27,16 @@ export function outputPath(...parts: string[]): string {
 }
 
 export async function writeFileSafe(filePath: string, data: string | Buffer): Promise<void> {
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(filePath, data);
+  const dir = path.dirname(filePath);
+  await fs.mkdir(dir, { recursive: true });
+  const tmpPath = path.join(dir, `.${path.basename(filePath)}.${uuidv4()}.tmp`);
+  try {
+    await fs.writeFile(tmpPath, data);
+    await fs.rename(tmpPath, filePath);
+  } catch (error) {
+    await fs.unlink(tmpPath).catch(() => undefined);
+    throw error;
+  }
 }
 
 export async function readJsonFile<T>(filePath: string): Promise<T | null> {
