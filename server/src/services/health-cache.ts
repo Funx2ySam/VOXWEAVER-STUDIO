@@ -1,36 +1,42 @@
-import { config } from "../config.js";
+import { requestAiModels, resolveEffectiveAiConfig } from "./ai-config.js";
 import { checkFfmpeg } from "./ffmpeg.js";
 import { checkFishHealth } from "./fish.js";
 
 export type HealthSnapshot = {
   fish: { ok: boolean; message: string };
+  ai: { ok: boolean; message: string };
   deepseek: { ok: boolean; message: string };
   ffmpeg: { ok: boolean; message: string };
 };
 
 const HEALTH_CACHE_TTL_MS = 60_000;
 let cache: { data: HealthSnapshot; fetchedAt: number } | null = null;
+let cacheGeneration = 0;
+
+export function invalidateHealthCache(): void {
+  cache = null;
+  cacheGeneration++;
+}
+
+async function checkAiHealth(): Promise<HealthSnapshot["ai"]> {
+  try {
+    const effective = await resolveEffectiveAiConfig();
+    const response = await requestAiModels(effective.base_url, effective.api_key);
+    return {
+      ok: response.ok,
+      message: response.ok ? "AI API reachable" : `AI API error ${response.status}`,
+    };
+  } catch {
+    return { ok: false, message: "AI API unreachable" };
+  }
+}
 
 async function runHealthChecks(): Promise<HealthSnapshot> {
-  const fishHealth = await checkFishHealth();
-  const ffmpegOk = await checkFfmpeg();
-  let deepseekOk = false;
-  let deepseekMessage = "DEEPSEEK_API_KEY not configured";
-  if (config.deepseekApiKey) {
-    try {
-      const response = await fetch(`${config.deepseekBaseUrl}/models`, {
-        headers: { Authorization: `Bearer ${config.deepseekApiKey}` },
-        signal: AbortSignal.timeout(config.healthTimeoutMs),
-      });
-      deepseekOk = response.ok;
-      deepseekMessage = response.ok ? "DeepSeek API reachable" : `DeepSeek error ${response.status}`;
-    } catch (error) {
-      deepseekMessage = error instanceof Error ? error.message : "Unknown error";
-    }
-  }
+  const [fish, ai, ffmpegOk] = await Promise.all([checkFishHealth(), checkAiHealth(), checkFfmpeg()]);
   return {
-    fish: fishHealth,
-    deepseek: { ok: deepseekOk, message: deepseekMessage },
+    fish,
+    ai,
+    deepseek: ai,
     ffmpeg: { ok: ffmpegOk, message: ffmpegOk ? "ffmpeg available" : "ffmpeg not found" },
   };
 }
@@ -39,7 +45,10 @@ export async function getCachedHealth(refresh = false): Promise<HealthSnapshot> 
   if (!refresh && cache && Date.now() - cache.fetchedAt < HEALTH_CACHE_TTL_MS) {
     return cache.data;
   }
+  const generation = cacheGeneration;
   const data = await runHealthChecks();
-  cache = { data, fetchedAt: Date.now() };
+  if (generation === cacheGeneration) {
+    cache = { data, fetchedAt: Date.now() };
+  }
   return data;
 }

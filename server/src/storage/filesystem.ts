@@ -26,12 +26,12 @@ export function outputPath(...parts: string[]): string {
   return path.join(config.outputDir, ...parts);
 }
 
-export async function writeFileSafe(filePath: string, data: string | Buffer): Promise<void> {
+export async function writeFileSafe(filePath: string, data: string | Buffer, mode?: number): Promise<void> {
   const dir = path.dirname(filePath);
   await fs.mkdir(dir, { recursive: true });
   const tmpPath = path.join(dir, `.${path.basename(filePath)}.${uuidv4()}.tmp`);
   try {
-    await fs.writeFile(tmpPath, data);
+    await fs.writeFile(tmpPath, data, { mode });
     await fs.rename(tmpPath, filePath);
   } catch (error) {
     await fs.unlink(tmpPath).catch(() => undefined);
@@ -48,8 +48,8 @@ export async function readJsonFile<T>(filePath: string): Promise<T | null> {
   }
 }
 
-export async function writeJsonFile(filePath: string, data: unknown): Promise<void> {
-  await writeFileSafe(filePath, JSON.stringify(data, null, 2));
+export async function writeJsonFile(filePath: string, data: unknown, mode?: number): Promise<void> {
+  await writeFileSafe(filePath, JSON.stringify(data, null, 2), mode);
 }
 
 export async function listJsonFiles<T>(dir: string): Promise<T[]> {

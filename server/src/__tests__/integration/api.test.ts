@@ -44,6 +44,8 @@ describe("API integration", () => {
   beforeAll(async () => {
     process.env.FISH_API_KEY = "test-fish-key";
     process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+    process.env.DEEPSEEK_BASE_URL = DEEPSEEK;
+    process.env.DEEPSEEK_DEFAULT_MODEL = "deepseek-v4-flash";
     app = createApp();
     await ensureDirs();
     fixtureWav = path.join(config.tempDir, "fixture.wav");

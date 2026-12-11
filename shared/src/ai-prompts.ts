@@ -1,11 +1,11 @@
 import { getFishModelSpec } from "./fish-models.js";
 
-export type DeepseekModePromptKey = "light" | "expressive" | "narration" | "multi_role";
+export type AiModePromptKey = "light" | "expressive" | "narration" | "multi_role";
 
-export type DeepseekPromptSettings = {
+export type AiPromptSettings = {
   system_prompt: string;
   review_extra_rules: string;
-  mode_prompts: Record<DeepseekModePromptKey, string>;
+  mode_prompts: Record<AiModePromptKey, string>;
 };
 
 export const DEFAULT_SYSTEM_PROMPT = `You are an expert audio drama editor, audiobook narrator, localization editor, and TTS prompt engineer.
@@ -75,7 +75,7 @@ export const DEFAULT_REVIEW_EXTRA_RULES = `Review mode extra rules:
 27. Put missing-content notes in warnings, including what was added.
 28. Every tts_text must still begin with appropriate Fish S2 square-bracket tags.`;
 
-export const DEFAULT_MODE_PROMPTS: Record<DeepseekModePromptKey, string> = {
+export const DEFAULT_MODE_PROMPTS: Record<AiModePromptKey, string> = {
   light:
     "Apply light optimization: fix punctuation, sentence breaks, pauses, and number pronunciation for TTS. Prefix each tts_text with suitable Fish S2 square-bracket tags such as [neutral], [calm], or [soft tone]. Insert [pause] or [long pause] only where a natural breath helps.",
   expressive:
@@ -86,7 +86,7 @@ export const DEFAULT_MODE_PROMPTS: Record<DeepseekModePromptKey, string> = {
     "Split into narrator and character roles with stable role_id values and natural dialogue segments. For each role, set suggested_voice_style with gender and delivery cues (e.g. mysterious, cool, female). Prefix each segment tts_text with the role style in Fish S2 square brackets, e.g. [mysterious, cool, female] followed by the line.",
 };
 
-export const DEFAULT_DEEPSEEK_PROMPTS: DeepseekPromptSettings = {
+export const DEFAULT_AI_PROMPTS: AiPromptSettings = {
   system_prompt: DEFAULT_SYSTEM_PROMPT,
   review_extra_rules: DEFAULT_REVIEW_EXTRA_RULES,
   mode_prompts: { ...DEFAULT_MODE_PROMPTS },
@@ -120,7 +120,7 @@ export function buildFishModelPromptAddendum(fishModel?: string): string {
 }
 
 export function buildSystemPromptForFishModel(
-  settings: DeepseekPromptSettings,
+  settings: AiPromptSettings,
   fishModel?: string
 ): string {
   const addendum = buildFishModelPromptAddendum(fishModel);
@@ -128,9 +128,12 @@ export function buildSystemPromptForFishModel(
 }
 
 export function buildReviewSystemPrompt(
-  settings: DeepseekPromptSettings,
+  settings: AiPromptSettings,
   fishModel?: string
 ): string {
   const base = buildSystemPromptForFishModel(settings, fishModel);
   return `${base}\n\n${settings.review_extra_rules}`;
 }
+export type DeepseekModePromptKey = AiModePromptKey;
+export type DeepseekPromptSettings = AiPromptSettings;
+export const DEFAULT_DEEPSEEK_PROMPTS = DEFAULT_AI_PROMPTS;

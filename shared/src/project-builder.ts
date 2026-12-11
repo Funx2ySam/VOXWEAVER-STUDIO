@@ -1,5 +1,5 @@
 import type { AiOptimizedProject, AiOptimizeMode } from "./types.js";
-import { DEFAULT_MODE_PROMPTS, type DeepseekModePromptKey, type DeepseekPromptSettings } from "./ai-prompts.js";
+import { DEFAULT_MODE_PROMPTS, type AiModePromptKey, type AiPromptSettings } from "./ai-prompts.js";
 import { defaultFishParams } from "./schemas.js";
 
 export function buildPassthroughProject(
@@ -44,7 +44,7 @@ export function getModeUserPrompt(
   mode: AiOptimizeMode,
   text: string,
   customPrompt?: string,
-  promptSettings?: Pick<DeepseekPromptSettings, "mode_prompts">
+  promptSettings?: Pick<AiPromptSettings, "mode_prompts">
 ): string {
   const prompts = promptSettings?.mode_prompts ?? DEFAULT_MODE_PROMPTS;
 
@@ -52,7 +52,7 @@ export function getModeUserPrompt(
     return `${customPrompt}\n\nOriginal text:\n${text}`;
   }
   if (mode in prompts) {
-    return `${prompts[mode as DeepseekModePromptKey]}\n\nOriginal text:\n${text}`;
+    return `${prompts[mode as AiModePromptKey]}\n\nOriginal text:\n${text}`;
   }
   return text;
 }

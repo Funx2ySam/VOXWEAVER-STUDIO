@@ -8,7 +8,7 @@ import { createApp } from "../../app.js";
 import { config } from "../../config.js";
 import { ensureDirs, writeFileSafe } from "../../storage/filesystem.js";
 import { mapWithConcurrency } from "../../utils/concurrency.js";
-import { mapDeepSeekError } from "../../utils/errors.js";
+import { mapAiError, mapDeepSeekError } from "../../utils/errors.js";
 import { resolveUploadPath } from "../../services/upload-registry.js";
 import { listVoiceRegistry, saveVoiceRegistryEntry } from "../../services/voice-registry.js";
 import { studioProjectDir } from "../../services/audio-storage.js";
@@ -269,15 +269,23 @@ describe("Step 1 security and contract hardening", () => {
     await request(app).get(`/api/download/${tts.body.download_id}`).expect(200);
   });
 
-  it("P1: mapDeepSeekError respects status codes and does not misclassify 'generate' as rate limit", () => {
-    const unrelated = mapDeepSeekError(new Error("Failed to generate valid output"));
+  it("P1: maps AI status codes without returning upstream credentials", () => {
+    expect(mapDeepSeekError).toBe(mapAiError);
+    const unrelated = mapAiError(new Error("Failed to generate valid output"));
     expect(unrelated.statusCode).toBe(500);
 
-    const rateErr = Object.assign(new Error("Too many requests"), { status: 429 });
-    expect(mapDeepSeekError(rateErr).statusCode).toBe(429);
+    const rateErr = Object.assign(new Error("Too many requests for upstream-secret"), { status: 429 });
+    expect(mapAiError(rateErr)).toMatchObject({
+      statusCode: 429,
+      message: "AI rate limit exceeded",
+      details: undefined,
+    });
 
     const authErr = Object.assign(new Error("Unauthorized"), { status: 401 });
-    expect(mapDeepSeekError(authErr).statusCode).toBe(401);
+    expect(mapAiError(authErr)).toMatchObject({
+      statusCode: 401,
+      message: "AI API key is invalid or missing",
+    });
   });
 
   it("P1: mapWithConcurrency clamps invalid limits and voice-registry keeps distinct models per role_id", async () => {

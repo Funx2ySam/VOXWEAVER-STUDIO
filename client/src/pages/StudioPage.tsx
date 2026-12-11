@@ -26,6 +26,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AiModelSelect } from "../components/AiModelSelect";
 import { FishModelSelect } from "../components/FishModelSelect";
 import { FishParamsPanel } from "../components/FishParamsPanel";
 import { SegmentTaskQueue } from "../components/SegmentTaskQueue";
@@ -101,12 +102,13 @@ function mergeRoleState(
 
 export function StudioPage() {
   const { t } = useI18n();
-  const { fishModel, fishModelSpecs, load, setFishModel } = useSettingsStore();
+  const { fishModel, fishModelSpecs, aiModel, load, setFishModel } = useSettingsStore();
   const playTrack = usePlayerStore((s) => s.playTrack);
   const defaultVoiceLabel = t("common.defaultFishVoice");
   const defaultSampleText = t("studio.defaultSampleText");
 
-  const [splitModel, setSplitModel] = useState("deepseek-v4-pro");
+  const [splitModel, setSplitModel] = useState(aiModel);
+  const [splitModelTouched, setSplitModelTouched] = useState(false);
   const [autoReview, setAutoReview] = useState(false);
   const [synthesisStrategy, setSynthesisStrategy] = useState<"segmented" | "native_dialogue">(
     "segmented"
@@ -138,6 +140,12 @@ export function StudioPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!splitModelTouched && aiModel) {
+      setSplitModel(aiModel);
+    }
+  }, [aiModel, splitModelTouched]);
 
   useEffect(() => {
     try {
@@ -471,19 +479,14 @@ export function StudioPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[var(--muted-foreground)]">
-                  {t("studio.splitModel")}
-                </label>
-                <select
-                  value={splitModel}
-                  onChange={(e) => setSplitModel(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 text-xs text-[var(--foreground)] focus:border-[var(--primary)] focus:outline-none"
-                >
-                  <option value="deepseek-v4-pro">{t("studio.splitModelPro")}</option>
-                  <option value="deepseek-v4-flash">{t("studio.splitModelFlash")}</option>
-                </select>
-              </div>
+              <AiModelSelect
+                label={t("studio.splitModel")}
+                value={splitModel}
+                onChange={(m) => {
+                  setSplitModelTouched(true);
+                  setSplitModel(m);
+                }}
+              />
 
               <FishModelSelect value={fishModel} onChange={setFishModel} />
 

@@ -1,13 +1,11 @@
 import { AppError } from "./errors.js";
 
-function tryParseJson(text: string): unknown {
-  return JSON.parse(text);
-}
+export const AI_JSON_PARSE_ERROR = "Failed to parse AI JSON output";
 
-export function parseDeepseekJsonContent(content: string): unknown {
+export function parseAiJsonContent(content: string): unknown {
   const trimmed = content.trim();
   if (!trimmed) {
-    throw new AppError("DeepSeek returned empty content", 500);
+    throw new AppError("AI returned empty content", 500);
   }
 
   const candidates: string[] = [trimmed];
@@ -26,14 +24,16 @@ export function parseDeepseekJsonContent(content: string): unknown {
   let lastError: unknown;
   for (const candidate of candidates) {
     try {
-      return tryParseJson(candidate);
+      return JSON.parse(candidate);
     } catch (error) {
       lastError = error;
     }
   }
 
-  throw new AppError("Failed to parse DeepSeek JSON output", 500, {
+  throw new AppError(AI_JSON_PARSE_ERROR, 500, {
     preview: trimmed.slice(0, 500),
     cause: lastError instanceof Error ? lastError.message : String(lastError),
   });
 }
+
+export const parseDeepseekJsonContent = parseAiJsonContent;

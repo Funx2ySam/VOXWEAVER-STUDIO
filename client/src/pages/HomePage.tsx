@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { AiOptimizedProject, AiOptimizeMode, FishTTSRequest } from "@voxweaver/shared";
+import { AiModelSelect } from "../components/AiModelSelect";
 import { EmotionToolbar } from "../components/EmotionToolbar";
 import { FishModelSelect } from "../components/FishModelSelect";
 import { FishParamsPanel } from "../components/FishParamsPanel";
@@ -263,16 +264,12 @@ export function HomePage() {
                     <option value="custom">{t("home.aiModeCustom")}</option>
                   </select>
                 </div>
-                <div className="field mb-0">
-                  <label>{t("home.deepseekModel")}</label>
-                  <select
-                    value={deepseekModel}
-                    onChange={(e) => setDeepseekModel(e.target.value)}
-                  >
-                    <option value="deepseek-v4-flash">deepseek-v4-flash</option>
-                    <option value="deepseek-v4-pro">deepseek-v4-pro</option>
-                  </select>
-                </div>
+                <AiModelSelect
+                  label={t("home.deepseekModel")}
+                  value={deepseekModel}
+                  onChange={setDeepseekModel}
+                  className="field mb-0"
+                />
               </div>
 
               {aiMode === "custom" && (

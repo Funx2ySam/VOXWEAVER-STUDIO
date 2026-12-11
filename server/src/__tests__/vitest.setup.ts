@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { vi } from "vitest";
+
+vi.mock("dotenv", () => ({ default: { config: () => ({ parsed: {} }) } }));
 
 const root = path.join(os.tmpdir(), `voxweaver-vitest-${process.pid}`);
 

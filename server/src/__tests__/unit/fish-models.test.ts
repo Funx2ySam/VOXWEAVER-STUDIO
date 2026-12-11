@@ -56,6 +56,7 @@ describe("Fish Audio multi-model integration", () => {
   beforeAll(async () => {
     process.env.FISH_API_KEY = "test-fish-key";
     process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+    process.env.DEEPSEEK_BASE_URL = DEEPSEEK;
     app = createApp();
     await ensureDirs();
   });

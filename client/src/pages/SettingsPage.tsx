@@ -6,6 +6,10 @@ import {
   CheckCircle2,
   ChevronDown,
   Cpu,
+  DownloadCloud,
+  Eye,
+  EyeOff,
+  KeyRound,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -39,21 +43,80 @@ const MODE_LABEL_KEYS: Record<
   multi_role: "settings.modeMultiRole",
 };
 
+const AI_PRESETS = [
+  {
+    label: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+    defaultModel: "gpt-4o-mini",
+    models: "gpt-4o-mini, gpt-4o",
+  },
+  {
+    label: "DeepSeek",
+    baseUrl: "https://api.deepseek.com/v1",
+    defaultModel: "deepseek-chat",
+    models: "deepseek-chat, deepseek-reasoner",
+  },
+  {
+    label: "OpenRouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    defaultModel: "openai/gpt-4o-mini",
+    models: "openai/gpt-4o-mini, anthropic/claude-3.5-sonnet",
+  },
+  {
+    label: "SiliconFlow",
+    baseUrl: "https://api.siliconflow.cn/v1",
+    defaultModel: "deepseek-ai/DeepSeek-V3",
+    models: "deepseek-ai/DeepSeek-V3, Qwen/Qwen2.5-72B-Instruct",
+  },
+  {
+    label: "Ollama (Local)",
+    baseUrl: "http://127.0.0.1:11434/v1",
+    defaultModel: "qwen2.5:14b",
+    models: "qwen2.5:14b, llama3.3",
+  },
+];
+
 export function SettingsPage() {
   const { t, locale } = useI18n();
   const settingsConfig = useSettingsStore((s) => s.settingsConfig);
   const health = useSettingsStore((s) => s.health);
   const loadSettingsConfig = useSettingsStore((s) => s.loadSettingsConfig);
   const runHealthCheck = useSettingsStore((s) => s.runHealthCheck);
+  const saveAiConfig = useSettingsStore((s) => s.saveAiConfig);
+  const resetAiConfig = useSettingsStore((s) => s.resetAiConfig);
+  const fetchAiModels = useSettingsStore((s) => s.fetchAiModels);
   const saveDeepseekPrompts = useSettingsStore((s) => s.saveDeepseekPrompts);
   const resetDeepseekPrompts = useSettingsStore((s) => s.resetDeepseekPrompts);
 
   const [loadingConfig, setLoadingConfig] = useState(!settingsConfig);
   const [refreshing, setRefreshing] = useState(false);
+  const [savingAi, setSavingAi] = useState(false);
+  const [resettingAi, setResettingAi] = useState(false);
+  const [fetchingModels, setFetchingModels] = useState(false);
   const [savingPrompts, setSavingPrompts] = useState(false);
   const [resettingPrompts, setResettingPrompts] = useState(false);
   const [error, setError] = useState("");
   const [prompts, setPrompts] = useState<DeepseekPromptSettings>(DEFAULT_DEEPSEEK_PROMPTS);
+
+  // OpenAI-compatible AI config form state
+  const [aiBaseUrl, setAiBaseUrl] = useState("");
+  const [aiApiKey, setAiApiKey] = useState("");
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [aiDefaultModel, setAiDefaultModel] = useState("");
+  const [aiModelsText, setAiModelsText] = useState("");
+
+  const syncAiForm = (cfg?: typeof settingsConfig) => {
+    const ai = cfg?.ai_config;
+    if (ai) {
+      setAiBaseUrl(ai.base_url);
+      setAiDefaultModel(ai.default_model);
+      setAiModelsText(ai.models.join(", "));
+      setAiApiKey("");
+    } else if (cfg) {
+      setAiDefaultModel(cfg.ai_default_model ?? cfg.deepseek_default_model ?? "");
+      setAiModelsText((cfg.ai_models ?? cfg.deepseek_models ?? []).join(", "));
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +124,12 @@ export function SettingsPage() {
     setLoadingConfig(!hasCache);
     loadSettingsConfig()
       .then((data) => {
-        if (!cancelled && data.deepseek_prompts) setPrompts(data.deepseek_prompts);
+        if (!cancelled) {
+          if (data.ai_prompts ?? data.deepseek_prompts) {
+            setPrompts((data.ai_prompts ?? data.deepseek_prompts)!);
+          }
+          syncAiForm(data);
+        }
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
@@ -75,10 +143,13 @@ export function SettingsPage() {
   }, [loadSettingsConfig]);
 
   useEffect(() => {
-    if (settingsConfig?.deepseek_prompts) {
-      setPrompts(settingsConfig.deepseek_prompts);
+    if (settingsConfig?.ai_prompts ?? settingsConfig?.deepseek_prompts) {
+      setPrompts((settingsConfig.ai_prompts ?? settingsConfig.deepseek_prompts)!);
     }
-  }, [settingsConfig?.deepseek_prompts]);
+    if (settingsConfig?.ai_config) {
+      syncAiForm(settingsConfig);
+    }
+  }, [settingsConfig?.ai_prompts, settingsConfig?.deepseek_prompts, settingsConfig?.ai_config]);
 
   const refreshHealth = async () => {
     setRefreshing(true);
@@ -92,6 +163,79 @@ export function SettingsPage() {
       toast.error(msg);
     } finally {
       setRefreshing(false);
+    }
+  };
+
+  const handleSaveAiConfig = async () => {
+    setSavingAi(true);
+    setError("");
+    try {
+      const models = aiModelsText
+        .split(/[\n,]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const saved = await saveAiConfig({
+        base_url: aiBaseUrl.trim() || undefined,
+        ...(aiApiKey.trim() ? { api_key: aiApiKey.trim() } : {}),
+        default_model: aiDefaultModel.trim() || undefined,
+        models: models.length ? models : undefined,
+      });
+      setAiBaseUrl(saved.base_url);
+      setAiDefaultModel(saved.default_model);
+      setAiModelsText(saved.models.join(", "));
+      setAiApiKey("");
+      toast.success(t("settings.aiConfigSaved"));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSavingAi(false);
+    }
+  };
+
+  const handleResetAiConfig = async () => {
+    setResettingAi(true);
+    setError("");
+    try {
+      const restored = await resetAiConfig();
+      setAiBaseUrl(restored.base_url);
+      setAiDefaultModel(restored.default_model);
+      setAiModelsText(restored.models.join(", "));
+      setAiApiKey("");
+      toast.success(t("settings.aiConfigReset"));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setResettingAi(false);
+    }
+  };
+
+  const handleFetchModels = async () => {
+    setFetchingModels(true);
+    setError("");
+    try {
+      const models = await fetchAiModels({
+        base_url: aiBaseUrl.trim() || undefined,
+        ...(aiApiKey.trim() ? { api_key: aiApiKey.trim() } : {}),
+      });
+      if (!models.length) {
+        toast.info("No models returned from /models");
+        return;
+      }
+      setAiModelsText(models.join(", "));
+      if (!aiDefaultModel.trim() || !models.includes(aiDefaultModel.trim())) {
+        setAiDefaultModel(models[0]);
+      }
+      toast.success(`Fetched ${models.length} models`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setFetchingModels(false);
     }
   };
 
@@ -128,11 +272,17 @@ export function SettingsPage() {
 
   const config = settingsConfig;
   const fullJson = config ? { ...config, ...(health ? { health } : {}) } : null;
+  const aiHealth = health?.ai ?? health?.deepseek;
 
   const healthItems = health
     ? [
         { key: "fish", label: t("settings.fish"), ...health.fish },
-        { key: "deepseek", label: t("settings.deepseek"), ...health.deepseek },
+        {
+          key: "ai",
+          label: t("settings.deepseek"),
+          ok: aiHealth?.ok ?? false,
+          message: aiHealth?.message ?? "",
+        },
         { key: "ffmpeg", label: t("settings.ffmpeg"), ...health.ffmpeg },
       ]
     : null;
@@ -192,7 +342,10 @@ export function SettingsPage() {
                     {t("settings.fishModel")} {config.fish_model}
                   </Badge>
                   <Badge variant="outline" className="font-mono text-[11px]">
-                    {t("settings.deepseekDefault")} {config.deepseek_default_model}
+                    {t("settings.deepseekDefault")}{" "}
+                    {config.ai_config?.default_model ??
+                      config.ai_default_model ??
+                      config.deepseek_default_model}
                   </Badge>
                 </div>
               </div>
@@ -230,6 +383,176 @@ export function SettingsPage() {
                   {t("settings.healthPending")}
                 </p>
               )}
+            </CardContent>
+          </Card>
+
+          {/* OpenAI-Compatible AI Provider Configuration */}
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <CardTitle className="flex items-center gap-2 text-sm">
+                      <KeyRound className="h-4 w-4 text-[var(--primary)]" />
+                      {t("settings.aiConfigTitle")}
+                    </CardTitle>
+                    {config.ai_config && (
+                      <Badge
+                        variant={config.ai_config.source === "saved" ? "info" : "secondary"}
+                        className="text-[10px]"
+                      >
+                        {config.ai_config.source === "saved"
+                          ? t("settings.aiSourceSaved")
+                          : t("settings.aiSourceEnv")}
+                      </Badge>
+                    )}
+                  </div>
+                  <CardDescription className="mt-1 text-xs">
+                    {t("settings.aiConfigHint")}
+                  </CardDescription>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={handleResetAiConfig}
+                    disabled={resettingAi}
+                    className="gap-1.5"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {t("settings.aiResetConfig")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={handleSaveAiConfig}
+                    disabled={savingAi}
+                    className="gap-1.5"
+                  >
+                    {savingAi ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Save className="h-3.5 w-3.5" />
+                    )}
+                    {savingAi ? t("settings.aiSavingConfig") : t("settings.aiSaveConfig")}
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {/* Quick Provider Presets */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {AI_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setAiBaseUrl(preset.baseUrl);
+                      setAiDefaultModel(preset.defaultModel);
+                      setAiModelsText(preset.models);
+                    }}
+                    className="rounded-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-[11px] font-medium text-[var(--muted-foreground)] transition-colors hover:border-[var(--primary)]/60 hover:text-[var(--foreground)]"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[var(--foreground)]">
+                    {t("settings.aiBaseUrl")}
+                  </label>
+                  <input
+                    value={aiBaseUrl}
+                    onChange={(e) => setAiBaseUrl(e.target.value)}
+                    placeholder="https://api.openai.com/v1"
+                    className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 font-mono text-xs text-[var(--foreground)] focus:border-[var(--primary)] focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-medium text-[var(--foreground)]">
+                      {t("settings.aiApiKey")}
+                    </label>
+                    {config.ai_config?.has_api_key && (
+                      <span className="font-mono text-[10px] text-emerald-400">
+                        {config.ai_config.api_key_masked}
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showApiKey ? "text" : "password"}
+                      value={aiApiKey}
+                      onChange={(e) => setAiApiKey(e.target.value)}
+                      placeholder={
+                        config.ai_config?.has_api_key
+                          ? config.ai_config.api_key_masked
+                          : "sk-..."
+                      }
+                      className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] pl-3 pr-9 font-mono text-xs text-[var(--foreground)] focus:border-[var(--primary)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    >
+                      {showApiKey ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-[var(--muted-foreground)]">
+                    {t("settings.aiApiKeyKeepHint")}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[var(--foreground)]">
+                    {t("settings.aiDefaultModel")}
+                  </label>
+                  <input
+                    value={aiDefaultModel}
+                    onChange={(e) => setAiDefaultModel(e.target.value)}
+                    placeholder="gpt-4o-mini"
+                    className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 font-mono text-xs text-[var(--foreground)] focus:border-[var(--primary)] focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-medium text-[var(--foreground)]">
+                      {t("settings.aiModelsList")}
+                    </label>
+                    <button
+                      type="button"
+                      disabled={fetchingModels}
+                      onClick={handleFetchModels}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--primary)] hover:underline disabled:opacity-50"
+                    >
+                      {fetchingModels ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <DownloadCloud className="h-3 w-3" />
+                      )}
+                      {fetchingModels
+                        ? t("settings.aiFetchingModels")
+                        : t("settings.aiFetchModels")}
+                    </button>
+                  </div>
+                  <input
+                    value={aiModelsText}
+                    onChange={(e) => setAiModelsText(e.target.value)}
+                    placeholder="gpt-4o-mini, gpt-4o"
+                    className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 font-mono text-xs text-[var(--foreground)] focus:border-[var(--primary)] focus:outline-none"
+                  />
+                </div>
+              </div>
             </CardContent>
           </Card>
 
@@ -300,7 +623,7 @@ export function SettingsPage() {
             </Card>
           ) : null}
 
-          {/* DeepSeek Prompts */}
+          {/* AI Prompts */}
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-3">

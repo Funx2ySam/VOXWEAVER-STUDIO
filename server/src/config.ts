@@ -26,6 +26,10 @@ function positiveInt(key: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
 }
 
+export function normalizeAiModels(models: string[], defaultModel: string): string[] {
+  return [...new Set([...models.map((model) => model.trim()).filter(Boolean), defaultModel])];
+}
+
 export const config = {
   get host() {
     return env("HOST", "127.0.0.1");
@@ -39,8 +43,21 @@ export const config = {
   get fishApiKey() {
     return env("FISH_API_KEY");
   },
+  get aiApiKey() {
+    return env("OPENAI_API_KEY") || env("DEEPSEEK_API_KEY");
+  },
+  get aiBaseUrl() {
+    return (env("OPENAI_BASE_URL") || env("DEEPSEEK_BASE_URL") || "https://api.openai.com/v1").replace(/\/+$/, "");
+  },
+  get aiDefaultModel() {
+    return env("OPENAI_DEFAULT_MODEL") || env("DEEPSEEK_DEFAULT_MODEL") || "gpt-4o-mini";
+  },
+  get aiModels() {
+    const models = env("OPENAI_MODELS") || env("DEEPSEEK_MODELS");
+    return normalizeAiModels(models.split(","), this.aiDefaultModel);
+  },
   get deepseekApiKey() {
-    return env("DEEPSEEK_API_KEY");
+    return this.aiApiKey;
   },
   get fishBaseUrl() {
     return env("FISH_BASE_URL", "https://api.fish.audio");
@@ -56,10 +73,10 @@ export const config = {
     return this.fishEnabledModels.map((id) => FISH_MODEL_MAP[id]);
   },
   get deepseekBaseUrl() {
-    return env("DEEPSEEK_BASE_URL", "https://api.deepseek.com");
+    return this.aiBaseUrl;
   },
   get deepseekDefaultModel() {
-    return env("DEEPSEEK_DEFAULT_MODEL", "deepseek-v4-flash");
+    return this.aiDefaultModel;
   },
   get outputDir() {
     return path.resolve(rootDir, env("OUTPUT_DIR", "outputs"));

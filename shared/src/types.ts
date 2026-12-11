@@ -143,6 +143,15 @@ export type VoiceRegistryEntry = {
   created_at: string;
 };
 
+export type AiConfigPublic = {
+  base_url: string;
+  default_model: string;
+  models: string[];
+  has_api_key: boolean;
+  api_key_masked: string;
+  source: "saved" | "env";
+};
+
 export type HistoryItem = {
   id: string;
   created_at: string;
@@ -152,6 +161,7 @@ export type HistoryItem = {
   optimized_project?: AiOptimizedProject;
   fish_params: FishTTSRequest;
   fish_model?: FishModelId;
+  ai_model?: string;
   deepseek_model?: string;
   ai_mode?: string;
   voice_bindings: Record<string, VoiceBinding>;
@@ -178,6 +188,7 @@ export type Project = {
   mode: "single" | "batch" | "studio";
   created_at: string;
   updated_at: string;
+  ai_model?: string;
   deepseek_model: string;
   fish_model: FishModelId;
   ai_mode: string;

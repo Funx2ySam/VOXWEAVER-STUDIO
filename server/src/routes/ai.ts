@@ -12,7 +12,7 @@ import { config } from "../config.js";
 import { mapWithConcurrency } from "../utils/concurrency.js";
 import { AppError } from "../utils/errors.js";
 import { newId } from "../storage/filesystem.js";
-import { optimizeText, reviewMultiRoleProject } from "../services/deepseek.js";
+import { optimizeText, reviewMultiRoleProject } from "../services/ai.js";
 import { decodeTextBuffer, decodeUploadFilename } from "../utils/text-encoding.js";
 
 const upload = multer({

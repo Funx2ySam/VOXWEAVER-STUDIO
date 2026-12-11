@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseDeepseekJsonContent } from "../../utils/deepseek-json.js";
+import { parseAiJsonContent, parseDeepseekJsonContent } from "../../utils/deepseek-json.js";
 
-describe("parseDeepseekJsonContent", () => {
+describe("parseAiJsonContent", () => {
+  it("supports the legacy parser export", () => {
+    expect(parseDeepseekJsonContent).toBe(parseAiJsonContent);
+  });
   it("parses plain JSON", () => {
     const parsed = parseDeepseekJsonContent('{"title":"A","segments":[]}');
     expect(parsed).toEqual({ title: "A", segments: [] });
